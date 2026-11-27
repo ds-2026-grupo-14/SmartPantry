@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using SmartPantry.ExternalProductCatalog;
@@ -41,7 +42,9 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         _options = options.Value;
     }
 
-    public async Task<ExternalProductDto?> GetByBarcodeAsync(string barcode)
+    public async Task<ExternalProductDto?> GetByBarcodeAsync(
+        string barcode,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(barcode))
         {
@@ -53,10 +56,11 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         var url = $"api/v3/product/{Uri.EscapeDataString(normalizedBarcode)}?fields={fieldsQuery}";
 
         var jsonResult = await SendAndReadAsync<OpenFoodFactsResponse>(
-            () => _httpClient.GetAsync(url),
-            allowNotFound: true);
+            ct => _httpClient.GetAsync(url, ct),
+            allowNotFound: true,
+            cancellationToken);
 
-        if (jsonResult?.Product is null)
+        if (jsonResult is null || IsFailureStatus(jsonResult.Status) || jsonResult.Product is null)
         {
             return null;
         }
@@ -67,7 +71,8 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
     public async Task<PagedResultDto<ExternalProductDto>> SearchByTextAsync(
         string query,
         int skipCount,
-        int maxResultCount)
+        int maxResultCount,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -93,8 +98,9 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         };
 
         var jsonResult = await SendAndReadAsync<OpenFoodFactsSearchResponse>(
-            () => _httpClient.PostAsJsonAsync(searchUri, request),
-            allowNotFound: false);
+            ct => _httpClient.PostAsJsonAsync(searchUri, request, ct),
+            allowNotFound: false,
+            cancellationToken);
 
         if (jsonResult?.Hits is null || jsonResult.Hits.Count == 0)
         {
@@ -120,12 +126,13 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
     }
 
     private static async Task<TResponse?> SendAndReadAsync<TResponse>(
-        Func<Task<HttpResponseMessage>> sendAsync,
-        bool allowNotFound)
+        Func<CancellationToken, Task<HttpResponseMessage>> sendAsync,
+        bool allowNotFound,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var response = await sendAsync();
+            using var response = await sendAsync(cancellationToken);
 
             if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -144,7 +151,7 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
 
             response.EnsureSuccessStatusCode();
 
-            return await response.Content.ReadFromJsonAsync<TResponse>();
+            return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
         }
         catch (RateLimitExceededException)
         {
@@ -154,11 +161,15 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         {
             throw;
         }
-        catch (HttpRequestException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
         {
             throw new ServiceUnavailableException();
         }
-        catch (TaskCanceledException)
+        catch (HttpRequestException)
         {
             throw new ServiceUnavailableException();
         }
@@ -166,6 +177,33 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         {
             throw new ServiceUnavailableException();
         }
+        catch (NotSupportedException)
+        {
+            throw new ServiceUnavailableException();
+        }
+    }
+
+    private static bool IsFailureStatus(JsonElement? status)
+    {
+        if (!status.HasValue || status.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return false;
+        }
+
+        var value = status.Value;
+        if (value.ValueKind == JsonValueKind.Number)
+        {
+            return value.TryGetInt32(out var numericStatus) && numericStatus == 0;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var textStatus = value.GetString()?.Trim();
+            return string.Equals(textStatus, "failure", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(textStatus, "0", StringComparison.Ordinal);
+        }
+
+        return false;
     }
 
     private static ExternalProductDto? MapToExternalProductDto(
@@ -178,20 +216,15 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             return null;
         }
 
-        var rawIngredients = ExtractOptionalText(source.IngredientsText);
-        var ingredients = rawIngredients is not null && rawIngredients.Length > ProductConsts.MaxIngredientsLength
-            ? rawIngredients[..ProductConsts.MaxIngredientsLength]
-            : rawIngredients;
-
         return new ExternalProductDto
         {
             Barcode = barcode,
-            Name = ExtractOptionalText(source.ProductName),
-            Brand = ExtractOptionalText(source.Brands),
-            Category = ExtractOptionalText(source.Categories),
-            Quantity = ExtractOptionalText(source.Quantity),
-            Ingredients = ingredients,
-            Allergens = ExtractOptionalText(source.Allergens),
+            Name = Truncate(ExtractOptionalText(source.ProductName), ProductConsts.MaxNameLength),
+            Brand = Truncate(ExtractOptionalText(source.Brands), ProductConsts.MaxBrandLength),
+            Category = Truncate(ExtractOptionalText(source.Categories), ProductConsts.MaxExternalCategoriesLength),
+            Quantity = Truncate(ExtractOptionalText(source.Quantity), ProductConsts.MaxQuantityLength),
+            Ingredients = Truncate(ExtractOptionalText(source.IngredientsText), ProductConsts.MaxIngredientsLength),
+            Allergens = Truncate(ExtractOptionalText(source.Allergens), ProductConsts.MaxAllergensLength),
             ImageUrl = NormalizeImageUrl(source.ImageFrontUrl, source.ImageUrl),
             NutriScore = NormalizeNutriScore(source.NutriScoreGrade),
             NovaGroup = ParseNovaGroup(source.NovaGroup),
@@ -207,14 +240,17 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
     {
         var candidate = string.IsNullOrWhiteSpace(code) ? fallbackBarcode : code;
         var trimmed = candidate?.Trim();
-        if (string.IsNullOrEmpty(trimmed))
+        return Truncate(trimmed, ProductConsts.MaxBarcodeLength);
+    }
+
+    private static string? Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value))
         {
             return null;
         }
 
-        return trimmed.Length > ProductConsts.MaxBarcodeLength
-            ? trimmed[..ProductConsts.MaxBarcodeLength]
-            : trimmed;
+        return value.Length > maxLength ? value[..maxLength] : value;
     }
 
     private static string? ExtractOptionalText(JsonElement? element)
