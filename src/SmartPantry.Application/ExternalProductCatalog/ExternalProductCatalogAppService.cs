@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using SmartPantry.Preferences;
@@ -8,6 +9,7 @@ using SmartPantry.Products;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Threading;
 
 namespace SmartPantry.ExternalProductCatalog;
 
@@ -17,24 +19,29 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
 {
     private readonly IExternalProductCatalogClient _externalClient;
     private readonly IRepository<Product, Guid> _productRepository;
+    private readonly ICancellationTokenProvider _cancellationTokenProvider;
 
     public ExternalProductCatalogAppService(
         IExternalProductCatalogClient externalClient,
-        IRepository<Product, Guid> productRepository)
+        IRepository<Product, Guid> productRepository,
+        ICancellationTokenProvider? cancellationTokenProvider = null)
     {
         _externalClient = externalClient;
         _productRepository = productRepository;
+        _cancellationTokenProvider = cancellationTokenProvider ?? NullCancellationTokenProvider.Instance;
     }
 
     public async Task<ExternalProductResultDto> GetByBarcodeAsync(GetExternalProductByBarcodeDto input)
     {
+        var cancellationToken = _cancellationTokenProvider.Token;
+
         try
         {
-            var product = await _externalClient.GetByBarcodeAsync(input.Barcode.Trim());
+            var product = await _externalClient.GetByBarcodeAsync(input.Barcode.Trim(), cancellationToken);
 
             if (product is not null)
             {
-                await EnrichProductsAsync([product]);
+                await EnrichProductsAsync([product], cancellationToken);
             }
 
             return new ExternalProductResultDto
@@ -55,16 +62,19 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
 
     public async Task<ExternalProductSearchResultDto> SearchAsync(SearchExternalProductsDto input)
     {
+        var cancellationToken = _cancellationTokenProvider.Token;
+
         try
         {
             var results = await _externalClient.SearchByTextAsync(
                 input.Query.Trim(),
                 input.SkipCount,
-                input.MaxResultCount);
+                input.MaxResultCount,
+                cancellationToken);
 
             if (results.Items.Count > 0)
             {
-                await EnrichProductsAsync(results.Items);
+                await EnrichProductsAsync(results.Items, cancellationToken);
             }
 
             return new ExternalProductSearchResultDto
@@ -91,7 +101,9 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
         }
     }
 
-    private async Task EnrichProductsAsync(IReadOnlyList<ExternalProductDto> products)
+    private async Task EnrichProductsAsync(
+        IReadOnlyList<ExternalProductDto> products,
+        CancellationToken cancellationToken)
     {
         var barcodes = products
             .Where(product => !string.IsNullOrWhiteSpace(product.Barcode))
@@ -102,7 +114,9 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
         var productIdsByBarcode = new Dictionary<string, Guid>(StringComparer.Ordinal);
         if (barcodes.Count > 0)
         {
-            var existingProducts = await _productRepository.GetListAsync(x => barcodes.Contains(x.Barcode));
+            var existingProducts = await _productRepository.GetListAsync(
+                x => barcodes.Contains(x.Barcode),
+                cancellationToken: cancellationToken);
             foreach (var existingProduct in existingProducts)
             {
                 productIdsByBarcode.TryAdd(existingProduct.Barcode, existingProduct.Id);

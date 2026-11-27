@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
@@ -11,6 +12,7 @@ using SmartPantry.Preferences;
 using SmartPantry.Products;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Threading;
 using Xunit;
 
 namespace SmartPantry.ExternalProductCatalog;
@@ -20,12 +22,16 @@ public class ExternalProductCatalogAppServiceTests
     private readonly IExternalProductCatalogAppService _appService;
     private readonly IExternalProductCatalogClient _mockExternalClient;
     private readonly IRepository<Product, Guid> _mockProductRepository;
+    private readonly ICancellationTokenProvider _mockCancellationTokenProvider;
     private readonly List<Product> _seededProducts = [];
 
     public ExternalProductCatalogAppServiceTests()
     {
         _mockExternalClient = Substitute.For<IExternalProductCatalogClient>();
         _mockProductRepository = Substitute.For<IRepository<Product, Guid>>();
+        _mockCancellationTokenProvider = Substitute.For<ICancellationTokenProvider>();
+        _mockCancellationTokenProvider.Token.Returns(CancellationToken.None);
+
         _mockProductRepository
             .GetListAsync(
                 Arg.Any<Expression<Func<Product, bool>>>(),
@@ -35,7 +41,10 @@ public class ExternalProductCatalogAppServiceTests
                 .Where(callInfo.ArgAt<Expression<Func<Product, bool>>>(0).Compile())
                 .ToList());
 
-        _appService = new ExternalProductCatalogAppService(_mockExternalClient, _mockProductRepository);
+        _appService = new ExternalProductCatalogAppService(
+            _mockExternalClient,
+            _mockProductRepository,
+            _mockCancellationTokenProvider);
     }
 
     [Fact]
@@ -43,7 +52,9 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         var barcode = "123456789012";
-        _mockExternalClient.GetByBarcodeAsync(barcode).Returns(new ExternalProductDto { Barcode = barcode });
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Returns(new ExternalProductDto { Barcode = barcode });
         var input = new GetExternalProductByBarcodeDto { Barcode = barcode };
 
         // Act
@@ -60,13 +71,15 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         var barcode = "123456789012";
-        _mockExternalClient.GetByBarcodeAsync(barcode).Returns(new ExternalProductDto
-        {
-            Barcode = barcode,
-            Name = "Agua Mineral",
-            Brand = null,
-            Ingredients = null
-        });
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Returns(new ExternalProductDto
+            {
+                Barcode = barcode,
+                Name = "Agua Mineral",
+                Brand = null,
+                Ingredients = null
+            });
         var input = new GetExternalProductByBarcodeDto { Barcode = barcode };
 
         // Act
@@ -85,7 +98,9 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         var barcode = "123456789012";
-        _mockExternalClient.GetByBarcodeAsync(barcode).Returns((ExternalProductDto?)null);
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Returns((ExternalProductDto?)null);
         var input = new GetExternalProductByBarcodeDto { Barcode = barcode };
 
         // Act
@@ -101,7 +116,9 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         var barcode = "123456789012";
-        _mockExternalClient.GetByBarcodeAsync(barcode).Throws(new RateLimitExceededException());
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Throws(new RateLimitExceededException());
         var input = new GetExternalProductByBarcodeDto { Barcode = barcode };
 
         // Act
@@ -117,7 +134,9 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         var barcode = "123456789012";
-        _mockExternalClient.GetByBarcodeAsync(barcode).Throws(new ServiceUnavailableException());
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Throws(new ServiceUnavailableException());
         var input = new GetExternalProductByBarcodeDto { Barcode = barcode };
 
         // Act
@@ -140,11 +159,13 @@ public class ExternalProductCatalogAppServiceTests
             ItemCategory.Snacks);
         _seededProducts.Add(savedProduct);
 
-        _mockExternalClient.GetByBarcodeAsync(barcode).Returns(new ExternalProductDto
-        {
-            Barcode = barcode,
-            Name = "Chocolate Cookies"
-        });
+        _mockExternalClient
+            .GetByBarcodeAsync(barcode, Arg.Any<CancellationToken>())
+            .Returns(new ExternalProductDto
+            {
+                Barcode = barcode,
+                Name = "Chocolate Cookies"
+            });
 
         // Act
         var result = await _appService.GetByBarcodeAsync(new GetExternalProductByBarcodeDto { Barcode = barcode });
@@ -169,11 +190,13 @@ public class ExternalProductCatalogAppServiceTests
             ItemCategory.Other));
 
         const string unsavedBarcode = "7790895000998";
-        _mockExternalClient.GetByBarcodeAsync(unsavedBarcode).Returns(new ExternalProductDto
-        {
-            Barcode = unsavedBarcode,
-            Name = "Unsaved Soda"
-        });
+        _mockExternalClient
+            .GetByBarcodeAsync(unsavedBarcode, Arg.Any<CancellationToken>())
+            .Returns(new ExternalProductDto
+            {
+                Barcode = unsavedBarcode,
+                Name = "Unsaved Soda"
+            });
 
         // Act
         var result = await _appService.GetByBarcodeAsync(new GetExternalProductByBarcodeDto { Barcode = unsavedBarcode });
@@ -213,7 +236,7 @@ public class ExternalProductCatalogAppServiceTests
         };
 
         _mockExternalClient
-            .SearchByTextAsync("yogurt", 10, 20)
+            .SearchByTextAsync("yogurt", 10, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedResultDto<ExternalProductDto>(28, externalItems));
 
         var input = new SearchExternalProductsDto
@@ -244,7 +267,7 @@ public class ExternalProductCatalogAppServiceTests
         result.Results.Items[1].DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.NotConfigured);
         result.Results.Items[1].DietaryEvaluation.MatchedTerms.ShouldBeEmpty();
 
-        await _mockExternalClient.Received(1).SearchByTextAsync("yogurt", 10, 20);
+        await _mockExternalClient.Received(1).SearchByTextAsync("yogurt", 10, 20, Arg.Any<CancellationToken>());
         await _mockProductRepository.Received(1).GetListAsync(
             Arg.Any<Expression<Func<Product, bool>>>(),
             Arg.Any<bool>(),
@@ -256,7 +279,7 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         _mockExternalClient
-            .SearchByTextAsync("nonexistent", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount)
+            .SearchByTextAsync("nonexistent", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount, Arg.Any<CancellationToken>())
             .Returns(new PagedResultDto<ExternalProductDto>(0, []));
 
         var input = new SearchExternalProductsDto
@@ -286,7 +309,7 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         _mockExternalClient
-            .SearchByTextAsync("yogurt", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount)
+            .SearchByTextAsync("yogurt", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount, Arg.Any<CancellationToken>())
             .Throws(new RateLimitExceededException());
 
         // Act
@@ -309,7 +332,7 @@ public class ExternalProductCatalogAppServiceTests
     {
         // Arrange
         _mockExternalClient
-            .SearchByTextAsync("yogurt", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount)
+            .SearchByTextAsync("yogurt", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount, Arg.Any<CancellationToken>())
             .Throws(new ServiceUnavailableException());
 
         // Act
@@ -325,6 +348,77 @@ public class ExternalProductCatalogAppServiceTests
             Arg.Any<Expression<Func<Product, bool>>>(),
             Arg.Any<bool>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Should_Propagate_CancellationToken_From_Provider_On_GetByBarcodeAsync_And_SearchAsync()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        _mockCancellationTokenProvider.Token.Returns(token);
+
+        _mockExternalClient
+            .GetByBarcodeAsync("123456", token)
+            .Returns(new ExternalProductDto { Barcode = "123456" });
+        _mockExternalClient
+            .SearchByTextAsync("milk", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount, token)
+            .Returns(new PagedResultDto<ExternalProductDto>(1, [new ExternalProductDto { Barcode = "123456" }]));
+
+        // Act
+        await _appService.GetByBarcodeAsync(new GetExternalProductByBarcodeDto { Barcode = "123456" });
+        await _appService.SearchAsync(new SearchExternalProductsDto { Query = "milk" });
+
+        // Assert
+        await _mockExternalClient.Received(1).GetByBarcodeAsync("123456", token);
+        await _mockExternalClient.Received(1).SearchByTextAsync(
+            "milk",
+            0,
+            ExternalCatalogConsts.DefaultSearchMaxResultCount,
+            token);
+        await _mockProductRepository.Received(2).GetListAsync(
+            Arg.Any<Expression<Func<Product, bool>>>(),
+            Arg.Any<bool>(),
+            token);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("123456")]
+    [InlineData("7790895000997")]
+    [InlineData("12345678901234567890123456789012")]
+    public void Should_Accept_Valid_Numeric_Barcodes_Between_1_And_32_Digits(string barcode)
+    {
+        // Arrange
+        var dto = new GetExternalProductByBarcodeDto { Barcode = barcode };
+        var validationResults = new List<ValidationResult>();
+
+        // Act
+        var isValid = Validator.TryValidateObject(dto, new ValidationContext(dto), validationResults, validateAllProperties: true);
+
+        // Assert
+        isValid.ShouldBeTrue();
+        validationResults.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("12345abc")]
+    [InlineData("123-456")]
+    [InlineData("123456789012345678901234567890123")]
+    public void Should_Reject_Invalid_Barcodes_On_GetExternalProductByBarcodeDto(string barcode)
+    {
+        // Arrange
+        var dto = new GetExternalProductByBarcodeDto { Barcode = barcode };
+        var validationResults = new List<ValidationResult>();
+
+        // Act
+        var isValid = Validator.TryValidateObject(dto, new ValidationContext(dto), validationResults, validateAllProperties: true);
+
+        // Assert
+        isValid.ShouldBeFalse();
+        validationResults.ShouldNotBeEmpty();
     }
 }
 
