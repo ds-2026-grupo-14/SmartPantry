@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Localization;
+using SmartPantry.Localization;
 
 namespace SmartPantry.Products;
 
@@ -44,12 +46,14 @@ public class SaveExternalProductDto : IValidatableObject
     public int? NovaGroup { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        => ProductDtoValidation.ValidateImageUrl(ImageUrl);
+        => ProductDtoValidation.ValidateImageUrl(ImageUrl, validationContext);
 }
 
 internal static class ProductDtoValidation
 {
-    internal static IEnumerable<ValidationResult> ValidateImageUrl(string? imageUrl)
+    internal static IEnumerable<ValidationResult> ValidateImageUrl(
+        string? imageUrl,
+        ValidationContext? validationContext = null)
     {
         if (string.IsNullOrWhiteSpace(imageUrl))
         {
@@ -60,8 +64,13 @@ internal static class ProductDtoValidation
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
+            var localizer = validationContext?.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+                as IStringLocalizer<SmartPantryResource>;
+            var message = localizer?["Product:Validation:InvalidImageUrl"].Value
+                ?? "The image URL must be a valid absolute URI using http or https.";
+
             yield return new ValidationResult(
-                "La URL de la imagen debe ser una URI absoluta válida con esquema http o https.",
+                message,
                 new[] { nameof(SaveExternalProductDto.ImageUrl) });
         }
     }

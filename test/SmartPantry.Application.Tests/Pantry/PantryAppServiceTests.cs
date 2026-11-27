@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Shouldly;
 using SmartPantry.Products;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Entities;
@@ -20,6 +24,8 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
     private readonly IPantryAppService _pantryAppService;
     private readonly IRepository<Product, Guid> _productRepository;
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
+    private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
+    private readonly PantryExpirationManager _expirationManager;
     private readonly ICurrentPrincipalAccessor _currentPrincipalAccessor;
 
     protected PantryAppServiceTests()
@@ -27,6 +33,8 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         _pantryAppService = GetRequiredService<IPantryAppService>();
         _productRepository = GetRequiredService<IRepository<Product, Guid>>();
         _pantryItemRepository = GetRequiredService<IRepository<PantryItem, Guid>>();
+        _warningRepository = GetRequiredService<IRepository<PantryItemWarning, Guid>>();
+        _expirationManager = GetRequiredService<PantryExpirationManager>();
         _currentPrincipalAccessor = GetRequiredService<ICurrentPrincipalAccessor>();
     }
 
@@ -300,5 +308,203 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
                 await _pantryAppService.DeleteAsync(itemA.Id);
             });
         }
+    }
+
+    [Fact]
+    public async Task Should_Persist_And_Update_PrivateNotes_And_Reject_Too_Long()
+    {
+        var product = await GetOrCreateSampleProductAsync();
+
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m,
+            Unit = "caja",
+            PrivateNotes = "  Guardar en heladera  "
+        });
+
+        created.PrivateNotes.ShouldBe("Guardar en heladera");
+
+        var updated = await _pantryAppService.UpdateAsync(created.Id, new UpdatePantryItemDto
+        {
+            Quantity = 1m,
+            Unit = "caja",
+            PrivateNotes = "Abierto el lunes"
+        });
+
+        updated.PrivateNotes.ShouldBe("Abierto el lunes");
+
+        var cleared = await _pantryAppService.UpdateAsync(created.Id, new UpdatePantryItemDto
+        {
+            Quantity = 1m,
+            Unit = "caja",
+            PrivateNotes = "   "
+        });
+
+        cleared.PrivateNotes.ShouldBeNull();
+
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = product.Id,
+                PrivateNotes = new string('a', PantryConsts.MaxPrivateNotesLength + 1)
+            });
+        });
+    }
+
+    [Fact]
+    public async Task Should_Sync_Expiration_Warnings_On_Create_Update_Consume_And_Project_In_GetList()
+    {
+        var product = await WithUnitOfWorkAsync(async () => await _productRepository.InsertAsync(
+            new Product(
+                Guid.NewGuid(),
+                $"779{Random.Shared.Next(10000000, 99999999)}",
+                "Leche Sync Test",
+                ItemCategory.Dairy),
+            autoSave: true));
+
+        var today = _expirationManager.GetArgentinaLocalDate();
+
+        // 1. Create expiring soon -> immediate warning + IsExpiringSoon = true
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m,
+            Unit = "L",
+            ExpirationDate = today.AddDays(1),
+            PrivateNotes = "Revisar mañana"
+        });
+
+        created.IsExpired.ShouldBeFalse();
+        created.IsExpiringSoon.ShouldBeTrue();
+        created.ActiveWarnings.Count.ShouldBe(1);
+        created.ActiveWarnings[0].WarningType.ShouldBe(PantryWarningConsts.ExpirationWarningType);
+        created.ActiveWarnings[0].Message.ShouldContain("Próximo a vencer el");
+
+        // 2. GetList projects PrivateNotes, IsExpiringSoon, ActiveWarnings
+        var list = await _pantryAppService.GetListAsync(new PagedAndSortedResultRequestDto
+        {
+            MaxResultCount = 50,
+            Sorting = "ExpirationDate asc"
+        });
+        var listed = list.Items.Single(x => x.Id == created.Id);
+        listed.PrivateNotes.ShouldBe("Revisar mañana");
+        listed.IsExpiringSoon.ShouldBeTrue();
+        listed.ActiveWarnings.Count.ShouldBe(1);
+
+        // 3. Update to expired -> warning updated immediately
+        var updatedExpired = await _pantryAppService.UpdateAsync(created.Id, new UpdatePantryItemDto
+        {
+            Quantity = 1m,
+            Unit = "L",
+            ExpirationDate = today.AddDays(-1),
+            PrivateNotes = "Vencido"
+        });
+
+        updatedExpired.IsExpired.ShouldBeTrue();
+        updatedExpired.IsExpiringSoon.ShouldBeFalse();
+        updatedExpired.ActiveWarnings.Count.ShouldBe(1);
+        updatedExpired.ActiveWarnings[0].Message.ShouldContain("Vencido el");
+
+        // 4. Consume -> warning deactivated immediately
+        var consumed = await _pantryAppService.ConsumeAsync(created.Id);
+        consumed.State.ShouldBe(PantryItemState.Consumed);
+        consumed.IsExpired.ShouldBeFalse();
+        consumed.IsExpiringSoon.ShouldBeFalse();
+        consumed.ActiveWarnings.ShouldBeEmpty();
+
+        var warningInDb = await WithUnitOfWorkAsync(async () =>
+            await _warningRepository.FindAsync(w =>
+                w.PantryItemId == created.Id &&
+                w.WarningType == PantryWarningConsts.ExpirationWarningType));
+        warningInDb.ShouldNotBeNull();
+        warningInDb.IsActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Should_Block_Update_When_Item_Is_Not_Active()
+    {
+        var product = await GetOrCreateSampleProductAsync();
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m
+        });
+
+        await _pantryAppService.ConsumeAsync(created.Id);
+
+        var ex = await Should.ThrowAsync<BusinessException>(async () =>
+        {
+            await _pantryAppService.UpdateAsync(created.Id, new UpdatePantryItemDto
+            {
+                Quantity = 2m
+            });
+        });
+
+        ex.Code.ShouldBe(SmartPantryDomainErrorCodes.PantryItemNotActive);
+    }
+
+    [Theory]
+    [InlineData("ProductName asc")]
+    [InlineData("CreationTime; DROP TABLE AppPantryItems")]
+    [InlineData("ExpirationDate invalid")]
+    [InlineData("CreationTime asc, ")]
+    public async Task Should_Reject_Invalid_Sorting_With_ValidationException(string invalidSorting)
+    {
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _pantryAppService.GetListAsync(new PagedAndSortedResultRequestDto
+            {
+                Sorting = invalidSorting
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData("CreationTime desc")]
+    [InlineData("expirationdate ASC")]
+    [InlineData("Quantity")]
+    [InlineData("State asc, LastModificationTime desc")]
+    public async Task Should_Allow_Whitelisted_Sorting(string validSorting)
+    {
+        var result = await _pantryAppService.GetListAsync(new PagedAndSortedResultRequestDto
+        {
+            Sorting = validSorting
+        });
+
+        result.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Should_Validate_Dtos_Gracefully_Without_Localizer_Service()
+    {
+        var createDto = new CreatePantryItemDto
+        {
+            ProductId = Guid.Empty,
+            ExpirationDate = new DateTime(1800, 1, 1)
+        };
+        var createResults = createDto.Validate(new ValidationContext(createDto)).ToList();
+        createResults.Count.ShouldBe(2);
+        createResults.All(r => !string.IsNullOrWhiteSpace(r.ErrorMessage)).ShouldBeTrue();
+
+        var updateDto = new UpdatePantryItemDto
+        {
+            ExpirationDate = new DateTime(2200, 1, 1)
+        };
+        var updateResults = updateDto.Validate(new ValidationContext(updateDto)).ToList();
+        updateResults.Count.ShouldBe(1);
+        updateResults[0].ErrorMessage.ShouldNotBeNullOrWhiteSpace();
+
+        var productDto = new SaveExternalProductDto
+        {
+            Barcode = "7791234567890",
+            Name = "Test",
+            Category = ItemCategory.Other,
+            ImageUrl = "ftp://invalid.example.com/img.png"
+        };
+        var productResults = productDto.Validate(new ValidationContext(productDto)).ToList();
+        productResults.Count.ShouldBe(1);
+        productResults[0].ErrorMessage.ShouldNotBeNullOrWhiteSpace();
     }
 }

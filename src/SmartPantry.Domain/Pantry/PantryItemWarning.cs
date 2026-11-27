@@ -11,7 +11,7 @@ public class PantryItemWarning : AuditedAggregateRoot<Guid>
     public string Message { get; private set; } = string.Empty;
     public bool IsActive { get; private set; } = true;
 
-    // Constructor sin parámetros requerido por Entity Framework Core
+    // Parameterless constructor required by Entity Framework Core
     protected PantryItemWarning()
     {
     }
@@ -23,20 +23,34 @@ public class PantryItemWarning : AuditedAggregateRoot<Guid>
         string message,
         bool isActive = true) : base(id)
     {
-        PantryItemId = Check.NotNull(pantryItemId, nameof(pantryItemId));
         if (pantryItemId == Guid.Empty)
         {
-            throw new BusinessException("SmartPantry:PantryItemWarning:InvalidPantryItemId", "El PantryItemId no puede ser vacío.");
+            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidPantryItemId);
         }
 
-        WarningType = Check.NotNullOrWhiteSpace(warningType, nameof(warningType), PantryWarningConsts.MaxWarningTypeLength);
-        Message = Check.NotNullOrWhiteSpace(message, nameof(message), PantryWarningConsts.MaxMessageLength);
+        var normalizedWarningType = warningType?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedWarningType) ||
+            normalizedWarningType.Length > PantryWarningConsts.MaxWarningTypeLength)
+        {
+            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidType);
+        }
+
+        PantryItemId = pantryItemId;
+        WarningType = normalizedWarningType;
+        UpdateMessage(message);
         IsActive = isActive;
     }
 
     public void UpdateMessage(string message)
     {
-        Message = Check.NotNullOrWhiteSpace(message, nameof(message), PantryWarningConsts.MaxMessageLength);
+        var normalizedMessage = message?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedMessage) ||
+            normalizedMessage.Length > PantryWarningConsts.MaxMessageLength)
+        {
+            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidMessage);
+        }
+
+        Message = normalizedMessage;
     }
 
     public void Deactivate()

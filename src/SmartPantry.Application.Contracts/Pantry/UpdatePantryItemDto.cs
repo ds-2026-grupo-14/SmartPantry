@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Localization;
+using SmartPantry.Localization;
 
 namespace SmartPantry.Pantry;
 
 public class UpdatePantryItemDto : IValidatableObject
 {
-    [Range(0, double.MaxValue)]
+    [Range(typeof(decimal), "0", "9999999999999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal? Quantity { get; set; }
 
     [StringLength(PantryConsts.MaxUnitLength)]
@@ -14,11 +16,21 @@ public class UpdatePantryItemDto : IValidatableObject
 
     public DateTime? ExpirationDate { get; set; }
 
+    [StringLength(PantryConsts.MaxPrivateNotesLength)]
+    public string? PrivateNotes { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (ExpirationDate.HasValue && (ExpirationDate.Value.Year < 1900 || ExpirationDate.Value.Year > 2100))
+        var localizer = validationContext?.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+            as IStringLocalizer<SmartPantryResource>;
+
+        if (ExpirationDate.HasValue &&
+            (ExpirationDate.Value.Year < PantryConsts.MinExpirationYear ||
+             ExpirationDate.Value.Year > PantryConsts.MaxExpirationYear))
         {
-            yield return new ValidationResult("La fecha de vencimiento debe ser una fecha válida del calendario.", new[] { nameof(ExpirationDate) });
+            var message = localizer?["Pantry:Validation:InvalidExpirationDate"].Value
+                ?? "Enter a valid calendar date.";
+            yield return new ValidationResult(message, new[] { nameof(ExpirationDate) });
         }
     }
 }
