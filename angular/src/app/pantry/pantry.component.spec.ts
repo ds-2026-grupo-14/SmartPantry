@@ -1,11 +1,22 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, Directive, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
+import {
+  Component,
+  ContentChild,
+  Directive,
+  EventEmitter,
+  Input,
+  Output,
+  Pipe,
+  PipeTransform,
+  TemplateRef,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormControl } from '@angular/forms';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
-import { PantryItemDto, PantryItemState, PantryService, UpdatePantryItemDto } from '../proxy/pantry';
+import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
 
 @Pipe({
   name: 'abpLocalization',
@@ -20,12 +31,19 @@ class MockLocalizationPipe implements PipeTransform {
 @Component({
   selector: 'abp-modal',
   standalone: true,
+  imports: [NgTemplateOutlet],
   template: `
     @if (visible) {
       <div class="mock-modal">
-        <ng-content select="[abpHeader]" />
-        <ng-content select="[abpBody]" />
-        <ng-content select="[abpFooter]" />
+        @if (headerTemplate) {
+          <ng-container *ngTemplateOutlet="headerTemplate" />
+        }
+        @if (bodyTemplate) {
+          <ng-container *ngTemplateOutlet="bodyTemplate" />
+        }
+        @if (footerTemplate) {
+          <ng-container *ngTemplateOutlet="footerTemplate" />
+        }
       </div>
     }
   `,
@@ -33,6 +51,9 @@ class MockLocalizationPipe implements PipeTransform {
 class MockModalComponent {
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
+  @ContentChild('abpHeader', { read: TemplateRef }) headerTemplate?: TemplateRef<unknown>;
+  @ContentChild('abpBody', { read: TemplateRef }) bodyTemplate?: TemplateRef<unknown>;
+  @ContentChild('abpFooter', { read: TemplateRef }) footerTemplate?: TemplateRef<unknown>;
 }
 
 @Directive({
@@ -137,14 +158,21 @@ describe('PantryComponent (Capa 7)', () => {
     expect(compiled.querySelector('.spinner-border')).not.toBeNull();
   });
 
-  // 2. Error state & Retry
-  it('should display error state and retry successfully', () => {
+  // 2. Error state & Retry & (#27) clear pantryItems and totalCount
+  it('should display error state, clear pantryItems/totalCount, and retry successfully (#27)', () => {
     fixture.detectChanges();
+
+    // Simular que ya existían datos previos
+    component.pantryItems.set(sampleItems);
+    component.totalCount.set(sampleItems.length);
 
     getListSubject.error(new Error('Network error'));
     fixture.detectChanges();
 
     expect(component.viewStatus()).toBe('error');
+    // (#27) Verifica limpieza en catchError
+    expect(component.pantryItems()).toEqual([]);
+    expect(component.totalCount()).toBe(0);
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('::Pantry:ErrorLoading');
@@ -185,8 +213,8 @@ describe('PantryComponent (Capa 7)', () => {
     expect(compiled.querySelector('.pantry-table')).toBeNull();
   });
 
-  // 4. Results & RF-09 (missing fields handled with 'Not specified')
-  it('should display items and handle missing fields with "Not specified" (RF-09)', () => {
+  // 4. Results & RF-09 & (#24) DatePipe with UTC
+  it('should display items, handle missing fields, and format date with UTC (#24)', () => {
     fixture.detectChanges();
 
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
@@ -205,41 +233,244 @@ describe('PantryComponent (Capa 7)', () => {
     // RF-09: El ítem 2 tiene cantidad, unidad y fecha nulas -> debe mostrar '::Pantry:NotSpecified'
     expect(compiled.textContent).toContain('::Pantry:NotSpecified');
 
+    // (#24) Formato UTC de fecha dd/MM/yyyy: 2026-11-15T00:00:00Z -> 15/11/2026
+    expect(compiled.textContent).toContain('15/11/2026');
+
     // Estados visuales diferenciados
     expect(compiled.textContent).toContain('::Pantry:State:Active');
     expect(compiled.textContent).toContain('::Pantry:State:Consumed');
   });
 
-  // 5. Validation in form: negative quantity or invalid date prevents update call
-  it('should not call update service when form has negative quantity or invalid date', () => {
+  // 5. (#4) Gate Edit button in table and mobile cards for inactive/consumed items
+  it('should gate Edit button in both desktop table and mobile cards for consumed items (#4)', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
 
-    // Abrir formulario de edición para el primer ítem
+    const compiled = fixture.nativeElement as HTMLElement;
+    const rows = compiled.querySelectorAll<HTMLTableRowElement>('.pantry-table tbody tr');
+    expect(rows.length).toBe(3);
+
+    // Fila 0 (Active): tiene botón de editar
+    const row0EditBtn = rows[0].querySelector('button.btn-outline-primary');
+    expect(row0EditBtn).not.toBeNull();
+
+    // Fila 2 (Consumed): NO debe tener botón de editar
+    const row2EditBtn = rows[2].querySelector('button.btn-outline-primary');
+    expect(row2EditBtn).toBeNull();
+
+    // Mobile cards: tarjeta 2 (Consumed) no tiene botón de editar
+    const cards = compiled.querySelectorAll<HTMLDivElement>('.pantry-card');
+    expect(cards.length).toBe(3);
+    const card2EditBtn = cards[2].querySelector('button.btn-outline-primary');
+    expect(card2EditBtn).toBeNull();
+
+    // Guard en edit(): llamar a edit con ítem consumido no abre modal
+    component.edit(sampleItems[2]);
+    expect(component.isModalOpen()).toBe(false);
+  });
+
+  // 6. (#5) Native badInput on quantity and expirationDate blocks save
+  it('should detect native badInput, mark form invalid, block save, and show localized errors (#5)', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
     component.edit(sampleItems[0]);
     fixture.detectChanges();
 
     expect(component.isModalOpen()).toBe(true);
+    expect(component.form().valid).toBe(true);
 
-    // Caso A: Cantidad negativa (-2)
-    component.form().patchValue({ quantity: -2 });
+    // Simular badInput en quantity
+    const badQuantityEvent = {
+      target: {
+        validity: { badInput: true },
+      },
+    } as unknown as Event;
+
+    component.onQuantityInput(badQuantityEvent);
+    expect(component.form().controls.quantity.hasError('badInput')).toBe(true);
     expect(component.form().invalid).toBe(true);
-    expect(component.form().get('quantity')?.hasError('min')).toBe(true);
 
     component.save();
     expect(pantryServiceMock.update).not.toHaveBeenCalled();
 
-    // Caso B: Fecha de calendario inválida
-    component.form().patchValue({ quantity: 5, expirationDate: '2026-02-31' });
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('::Pantry:Validation:QuantityNonNegative');
+
+    // Restaurar quantity válido
+    const goodQuantityEvent = {
+      target: {
+        validity: { badInput: false },
+      },
+    } as unknown as Event;
+    component.onQuantityInput(goodQuantityEvent);
+    expect(component.form().controls.quantity.hasError('badInput')).toBe(false);
+
+    // Simular badInput en expirationDate
+    const badExpirationEvent = {
+      target: {
+        validity: { badInput: true },
+      },
+    } as unknown as Event;
+
+    component.onExpirationDateInput(badExpirationEvent);
+    expect(component.form().controls.expirationDate.hasError('badInput')).toBe(true);
     expect(component.form().invalid).toBe(true);
-    expect(component.form().get('expirationDate')?.hasError('invalidDate')).toBe(true);
 
     component.save();
     expect(pantryServiceMock.update).not.toHaveBeenCalled();
+
+    fixture.detectChanges();
+    expect(compiled.textContent).toContain('::Pantry:Validation:InvalidExpirationDate');
   });
 
-  // 6. Delete confirmation accepted
+  // 7. (#20) Step back to last valid page if current page becomes empty but totalCount > 0
+  it('should step back to last valid page if current page is empty and totalCount > 0 (#20)', () => {
+    fixture.detectChanges();
+
+    component.list.page = 2; // Página 3 (0-indexed)
+    component.list.maxResultCount = 10;
+
+    // getList devuelve items vacíos para page=2, pero totalCount=15 (hay 2 páginas válidas: 0 y 1)
+    getListSubject.next({ items: [], totalCount: 15 });
+
+    // Math.max(0, Math.ceil(15 / 10) - 1) = Math.max(0, 2 - 1) = 1
+    expect(component.list.page).toBe(1);
+    // No debe haber entrado en 'results' con tabla vacía
+    expect(component.viewStatus()).not.toBe('results');
+  });
+
+  // 8. (#21) Track per-item in-flight busy state and guard against double-click re-entry
+  it('should track busyItemIds, guard markAsConsumed and delete against double-click re-entry (#21)', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    const consumeSubject = new Subject<PantryItemDto>();
+    pantryServiceMock.consume.mockReturnValue(consumeSubject.asObservable());
+
+    expect(component.isItemBusy('item-1')).toBe(false);
+
+    // Primer clic en consume
+    component.markAsConsumed(sampleItems[0]);
+    expect(component.isItemBusy('item-1')).toBe(true);
+    expect(pantryServiceMock.consume).toHaveBeenCalledTimes(1);
+
+    // Segundo clic en consume mientras sigue en vuelo -> debe ser ignorado
+    component.markAsConsumed(sampleItems[0]);
+    expect(pantryServiceMock.consume).toHaveBeenCalledTimes(1);
+
+    // Completar petición
+    consumeSubject.next({ ...sampleItems[0], state: PantryItemState.Consumed });
+    consumeSubject.complete();
+
+    expect(component.isItemBusy('item-1')).toBe(false);
+
+    // Verificación análoga para delete con confirmación
+    confirmationServiceMock.warn.mockReturnValue(of(Confirmation.Status.confirm));
+    const deleteSubject = new Subject<void>();
+    pantryServiceMock.delete.mockReturnValue(deleteSubject.asObservable());
+
+    component.delete(sampleItems[1]);
+    expect(component.isItemBusy('item-2')).toBe(true);
+    expect(pantryServiceMock.delete).toHaveBeenCalledTimes(1);
+
+    // Segundo clic mientras delete está en vuelo
+    component.delete(sampleItems[1]);
+    expect(pantryServiceMock.delete).toHaveBeenCalledTimes(1);
+
+    deleteSubject.next();
+    deleteSubject.complete();
+    expect(component.isItemBusy('item-2')).toBe(false);
+  });
+
+  // 9. (#22) Ignore modal close while isSaving() and verify selectedItem id on save success
+  it('should ignore modal close during isSaving and verify selectedItem before closing (#22)', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    component.edit(sampleItems[0]);
+    expect(component.isModalOpen()).toBe(true);
+
+    component.isSaving.set(true);
+    component.onModalVisibleChange(false);
+    // Debe permanecer abierto porque isSaving es true
+    expect(component.isModalOpen()).toBe(true);
+
+    component.isSaving.set(false);
+    component.onModalVisibleChange(false);
+    expect(component.isModalOpen()).toBe(false);
+
+    // Reabrir y simular que selectedItem cambió antes de responder el servidor
+    component.edit(sampleItems[0]);
+    const updateSubject = new Subject<PantryItemDto>();
+    pantryServiceMock.update.mockReturnValue(updateSubject.asObservable());
+
+    component.save();
+    expect(component.isSaving()).toBe(true);
+
+    // Simular que el ítem seleccionado cambió mientras guardaba
+    component.selectedItem.set(sampleItems[1]);
+
+    updateSubject.next({ ...sampleItems[0], quantity: 10 });
+    updateSubject.complete();
+
+    // El modal NO debe cerrarse porque selectedItem().id !== item.id
+    expect(component.isModalOpen()).toBe(true);
+  });
+
+  // 10. (#27) Unify class.is-invalid to invalid && (touched || dirty)
+  it('should show is-invalid class only when invalid and touched/dirty on all 3 inputs (#27)', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    component.edit(sampleItems[0]);
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const quantityInput = compiled.querySelector<HTMLInputElement>('#pantry-quantity');
+    const unitInput = compiled.querySelector<HTMLInputElement>('#pantry-unit');
+    const expirationInput = compiled.querySelector<HTMLInputElement>('#pantry-expiration');
+
+    expect(quantityInput).not.toBeNull();
+    expect(unitInput).not.toBeNull();
+    expect(expirationInput).not.toBeNull();
+
+    // Inicialmente los controles son válidos y prístinos -> no tienen is-invalid
+    expect(quantityInput?.classList.contains('is-invalid')).toBe(false);
+    expect(unitInput?.classList.contains('is-invalid')).toBe(false);
+    expect(expirationInput?.classList.contains('is-invalid')).toBe(false);
+
+    // Invalidar quantity sin tocarlo ni ensuciarlo -> no debe tener is-invalid
+    component.form().controls.quantity.setValue(-5);
+    expect(component.form().controls.quantity.invalid).toBe(true);
+    fixture.detectChanges();
+    expect(quantityInput?.classList.contains('is-invalid')).toBe(false);
+
+    // Marcar como touched -> ahora sí tiene is-invalid
+    component.form().controls.quantity.markAsTouched();
+    fixture.detectChanges();
+    expect(quantityInput?.classList.contains('is-invalid')).toBe(true);
+
+    // Invalidar unit y marcar dirty
+    component.form().controls.unit.setValue('a'.repeat(33));
+    component.form().controls.unit.markAsDirty();
+    fixture.detectChanges();
+    expect(unitInput?.classList.contains('is-invalid')).toBe(true);
+
+    // Invalidar expirationDate y marcar touched
+    component.form().controls.expirationDate.setValue('2026-02-31');
+    component.form().controls.expirationDate.markAsTouched();
+    fixture.detectChanges();
+    expect(expirationInput?.classList.contains('is-invalid')).toBe(true);
+  });
+
+  // 11. Delete confirmation accepted
   it('should call delete service when confirmation is accepted', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
@@ -257,7 +488,7 @@ describe('PantryComponent (Capa 7)', () => {
     expect(pantryServiceMock.delete).toHaveBeenCalledWith('item-1');
   });
 
-  // 7. Delete confirmation cancelled
+  // 12. Delete confirmation cancelled
   it('should NOT call delete service when confirmation is cancelled', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
@@ -274,13 +505,17 @@ describe('PantryComponent (Capa 7)', () => {
     expect(pantryServiceMock.delete).not.toHaveBeenCalled();
   });
 
-  // 8. Successful update closes modal and updates item
-  it('should update item and close modal when form is valid on save', () => {
+  // 13. Successful update closes modal, updates item, and preserves privateNotes
+  it('should update item, preserve privateNotes, and close modal when form is valid on save', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
 
-    component.edit(sampleItems[0]);
+    const itemWithNotes: PantryItemDto = {
+      ...sampleItems[0],
+      privateNotes: 'Notas guardadas previamente',
+    };
+    component.edit(itemWithNotes);
     component.form().patchValue({
       quantity: 5,
       unit: 'litros',
@@ -288,7 +523,7 @@ describe('PantryComponent (Capa 7)', () => {
     });
 
     const updatedItem: PantryItemDto = {
-      ...sampleItems[0],
+      ...itemWithNotes,
       quantity: 5,
       expirationDate: '2026-12-01T00:00:00Z',
     };
@@ -302,6 +537,7 @@ describe('PantryComponent (Capa 7)', () => {
         quantity: 5,
         unit: 'litros',
         expirationDate: '2026-12-01',
+        privateNotes: 'Notas guardadas previamente',
       },
       { skipHandleError: true },
     );
@@ -309,7 +545,35 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.pantryItems().find(i => i.id === 'item-1')?.quantity).toBe(5);
   });
 
-  // 9. Error on save retains form values and sets serverError
+  it('should fallback privateNotes to null when item has null or undefined privateNotes on save', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    component.edit(sampleItems[0]); // sampleItems[0].privateNotes is undefined
+    component.form().patchValue({
+      quantity: 3,
+      unit: 'kg',
+      expirationDate: '2026-12-05',
+    });
+
+    pantryServiceMock.update.mockReturnValue(of({ ...sampleItems[0], quantity: 3 }));
+
+    component.save();
+
+    expect(pantryServiceMock.update).toHaveBeenCalledWith(
+      'item-1',
+      {
+        quantity: 3,
+        unit: 'kg',
+        expirationDate: '2026-12-05',
+        privateNotes: null,
+      },
+      { skipHandleError: true },
+    );
+  });
+
+  // 14. Error on save retains form values and sets serverError
   it('should retain form values and set serverError when save fails', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
@@ -333,7 +597,7 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.form().value.unit).toBe('cajas');
   });
 
-  // 10. Mark as consumed updates state and preserves item (Regla de Negocio 6)
+  // 15. Mark as consumed updates state and preserves item (Regla de Negocio 6)
   it('should mark item as consumed and preserve record in list (Regla de Negocio 6)', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
@@ -354,7 +618,7 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.pantryItems().length).toBe(3);
   });
 
-  // 11. calendarDateValidator logic
+  // 16. calendarDateValidator logic
   describe('calendarDateValidator', () => {
     it('should validate valid calendar dates', () => {
       expect(calendarDateValidator(new FormControl('2026-05-15'))).toBeNull();

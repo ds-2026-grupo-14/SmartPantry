@@ -348,7 +348,7 @@ public class OpenFoodFactsProductCatalogClientTests
         result.Items.Count.ShouldBe(1);
         result.Items[0].Barcode.ShouldBe("7791337601015");
         result.Items[0].Brand.ShouldNotBeNull();
-        result.Items[0].Brand.Length.ShouldBe(ProductConsts.MaxBrandLength);
+        result.Items[0].Brand!.Length.ShouldBe(ProductConsts.MaxBrandLength);
         result.Items[0].Category.ShouldBe("Dairy, Yogurts");
         result.Items[0].Allergens.ShouldBeNull();
         result.Items[0].NutriScore.ShouldBe("A");

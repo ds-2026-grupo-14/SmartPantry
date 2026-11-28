@@ -39,6 +39,6 @@ public class UpdateProductDto : IValidatableObject
     public int? NovaGroup { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        => ProductDtoValidation.ValidateImageUrl(ImageUrl);
+        => ProductDtoValidation.ValidateImageUrl(ImageUrl, validationContext);
 }
 

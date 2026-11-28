@@ -84,6 +84,15 @@
     "SmartPantry:PantryItem:InvalidExpirationDate": "La fecha de vencimiento debe estar comprendida entre los años 1900 y 2100.",
     "SmartPantry:PantryItemWarning:InvalidPantryItemId": "El identificador del ítem de despensa de la advertencia no puede estar vacío.",
     "SmartPantry:PantryItemWarning:InvalidWarningType": "El tipo de advertencia es obligatorio y no puede superar los 64 caracteres.",
-    "SmartPantry:PantryItemWarning:InvalidMessage": "El mensaje de la advertencia es obligatorio y no puede superar los 512 caracteres."
+    "SmartPantry:PantryItemWarning:InvalidMessage": "El mensaje de la advertencia es obligatorio y no puede superar los 512 caracteres.",
+    "Home:WelcomeTitle": "Bienvenido a SmartPantry",
+    "Home:Subtitle": "Gestión inteligente de inventario y alimentos para evitar desperdicios y controlar vencimientos.",
+    "Home:GoToPantry": "Ir a mi despensa",
+    "Home:PantryCardTitle": "Mi despensa",
+    "Home:PantryCardDescription": "Consulta existencias, controla alertas de vencimiento y administra los ítems de tu despensa.",
+    "Home:CatalogCardTitle": "Catálogo de productos",
+    "Home:CatalogCardDescription": "Explora productos y detalles nutricionales con Open Food Facts.",
+    "Home:PreferencesCardTitle": "Preferencias alimentarias",
+    "Home:PreferencesCardDescription": "Configura restricciones dietarias y alertas automáticas de alérgenos."
   }
 }
