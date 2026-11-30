@@ -136,6 +136,13 @@ public class SmartPantryDbContext :
             b.Property(x => x.ExpirationDate);
             b.Property(x => x.Quantity).HasColumnType("decimal(18,2)");
             b.Property(x => x.Unit).HasMaxLength(PantryConsts.MaxUnitLength);
+            b.Property(x => x.PrivateNotes).HasMaxLength(PantryConsts.MaxPrivateNotesLength);
+
+            b.HasIndex(x => new { x.UserId, x.CreationTime })
+                .IsDescending(false, true)
+                .HasDatabaseName("IX_AppPantryItems_UserId_CreationTime");
+            b.HasIndex(x => new { x.State, x.ExpirationDate })
+                .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
 
             b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).IsRequired();
         });

@@ -119,7 +119,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Agregar `MaxPrivateNotesLength = 500` en `PantryConsts.cs` y la propiedad `PrivateNotes` con método `SetPrivateNotes(string? notes)` en `PantryItem.cs` (trim automático, blanco -> `null`, excepción `SmartPantry:PantryItem:NotesTooLong` si supera 500 caracteres).
   - **Criterio de cierre:** Pruebas unitarias en `PantryItemDomainTests.cs` validando normalización y límite de 500 caracteres.
 
-- [ ] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
+- [x] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
   - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración `AddPantryItemPrivateNotesAndIndexes` y ejecutar `DbMigrator`.
   - **Criterio de cierre:** Migración aplicada limpia en SQL Server y tests EF Core SQLite.
 
