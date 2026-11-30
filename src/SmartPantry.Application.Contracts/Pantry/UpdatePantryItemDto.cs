@@ -14,6 +14,9 @@ public class UpdatePantryItemDto : IValidatableObject
 
     public DateTime? ExpirationDate { get; set; }
 
+    [StringLength(PantryConsts.MaxPrivateNotesLength)]
+    public string? PrivateNotes { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (ExpirationDate.HasValue && (ExpirationDate.Value.Year < 1900 || ExpirationDate.Value.Year > 2100))

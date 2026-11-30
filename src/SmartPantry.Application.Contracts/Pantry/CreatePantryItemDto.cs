@@ -17,6 +17,9 @@ public class CreatePantryItemDto : IValidatableObject
 
     public DateTime? ExpirationDate { get; set; }
 
+    [StringLength(PantryConsts.MaxPrivateNotesLength)]
+    public string? PrivateNotes { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (ProductId == Guid.Empty)
