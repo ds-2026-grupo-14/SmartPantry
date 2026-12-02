@@ -7,7 +7,7 @@
 ## 1. Decisiones de Diseño y Criterios UML 2.5
 
 1. **Aislamiento en Cajas por Capa Física (`namespace`):** Cada clase, interfaz, agregado y enumeración se encuentra agrupada en el paquete o namespace correspondiente a la solución ABP:
-   - `Capa_1_Domain_Shared`: Enumeraciones y tipos compartidos (`ItemCategory`, `PantryItemState`, `DietaryVerificationStatus`).
+   - `Capa_1_Domain_Shared`: Enumeraciones, constantes y utilidades compartidas (`ItemCategory`, `PantryItemState`, `DietaryVerificationStatus`, `DietaryTermNormalizer`).
    - `Capa_2_Domain`: Entidades del modelo de dominio (`Product`, `PantryItem`, `PantryItemWarning`, `UserDietaryPreference`, `ExternalApiCallLog`) y servicios de dominio (`PantryExpirationManager`, `DietaryWarningManager`).
    - `Capa_3_Application_Contracts`: DTOs de transferencia, enumeraciones de estado de consulta e interfaces de servicios de aplicación (`IPantryAppService`, `IProductAppService`, `IExternalProductCatalogAppService`, `IDietaryPreferenceAppService`, `IIntegrationMetricsAppService`).
    - `Capa_4_Application`: Clases coordinadoras de casos de uso (`AppService`), puerto de salida desacoplado (`IExternalProductCatalogClient`) y workers en segundo plano (`ExpirationWarningWorker`).
@@ -115,6 +115,12 @@ classDiagram
             Unverifiable
             NotConfigured
         }
+
+        class DietaryTermNormalizer {
+            <<static>>
+            +NormalizeTerm(value : Nullable~String~) String
+            +NormalizeForComparison(value : Nullable~String~) String
+        }
     }
 
     namespace Capa_2_Domain {
@@ -210,7 +216,8 @@ classDiagram
             -_warningRepository : IRepository~PantryItemWarning~
             -_guidGenerator : IGuidGenerator
             +Evaluate(ingredients : Nullable~String~, allergens : Nullable~String~, preference : Nullable~UserDietaryPreference~) DietaryEvaluationResult
-            +SyncItemDietaryWarningAsync(item : PantryItem, product : Product, preference : Nullable~UserDietaryPreference~) Task
+            +SyncItemDietaryWarningAsync(item : PantryItem, product : Product, preference : Nullable~UserDietaryPreference~) Task~DietaryEvaluationResult~
+            +SyncItemsDietaryWarningsAsync(items : IReadOnlyCollection~PantryItem~, productsById : IReadOnlyDictionary~Guid_Product~, preference : Nullable~UserDietaryPreference~) Task~Int32~
             +NormalizeForComparison(value : Nullable~String~) String
         }
     }
@@ -287,6 +294,11 @@ classDiagram
             +LastModificationTime : Nullable~DateTime~
         }
 
+        class EvaluateProductDietaryDto {
+            +Ingredients : Nullable~String~
+            +Allergens : Nullable~String~
+        }
+
         class IntegrationMetricsSummaryDto {
             +FromUtc : DateTime
             +ToUtc : DateTime
@@ -329,6 +341,7 @@ classDiagram
             <<interface>>
             +GetMyPreferencesAsync() Task~DietaryPreferenceDto~
             +UpdateMyPreferencesAsync(input : UpdateDietaryPreferenceDto) Task~DietaryPreferenceDto~
+            +EvaluateProductAsync(input : EvaluateProductDietaryDto) Task~DietaryEvaluationDto~
         }
 
         class IIntegrationMetricsAppService {
@@ -384,6 +397,8 @@ classDiagram
             -_dietaryWarningManager : DietaryWarningManager
             +GetMyPreferencesAsync() Task~DietaryPreferenceDto~
             +UpdateMyPreferencesAsync(input : UpdateDietaryPreferenceDto) Task~DietaryPreferenceDto~
+            +EvaluateProductAsync(input : EvaluateProductDietaryDto) Task~DietaryEvaluationDto~
+            +BuildEvaluationDto(result : DietaryEvaluationResult, localizer : IStringLocalizer) DietaryEvaluationDto
         }
 
         class IntegrationMetricsAppService {
@@ -464,6 +479,8 @@ classDiagram
     DietaryWarningManager ..> UserDietaryPreference : contrastsTerms
     DietaryWarningManager ..> PantryItemWarning : syncsDietaryWarning
     DietaryWarningManager ..> DietaryVerificationStatus : computes
+    DietaryWarningManager ..> DietaryTermNormalizer : normalizesText
+    UserDietaryPreference ..> DietaryTermNormalizer : normalizesTerms
 
     %% Composición y Dependencias en Contratos DTO
     ExternalProductResultDto "1" --> "1" ExternalProductQueryStatus : status
@@ -483,6 +500,8 @@ classDiagram
     PantryAppService ..> PantryItemDto : returns
     DietaryPreferenceAppService o-- "1" DietaryWarningManager : dietaryWarningManager
     DietaryPreferenceAppService ..> UserDietaryPreference : managesOwnProfile
+    DietaryPreferenceAppService ..> EvaluateProductDietaryDto : evaluates
+    DietaryPreferenceAppService ..> DietaryEvaluationDto : returns
     IntegrationMetricsAppService ..> ExternalApiCallLog : aggregatesMetrics
     IntegrationMetricsAppService ..> IntegrationMetricsSummaryDto : returns
     ExpirationWarningWorker ..> PantryExpirationManager : executesPeriodically
