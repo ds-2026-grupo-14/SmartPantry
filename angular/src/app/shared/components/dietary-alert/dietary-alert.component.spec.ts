@@ -80,6 +80,35 @@ describe('DietaryAlertComponent (Bloque 2)', () => {
     expect(el.textContent).toContain('Sin coincidencias personalizadas.');
   });
 
+  it('should fall back to abpLocalization when informationalMessage is whitespace and support es/en messages without hardcoded Spanish', () => {
+    const localizedServerMessages = {
+      es: 'Advertencia informativa: se detectaron coincidencias con sus preferencias configuradas (gluten).',
+      en: 'Informational warning: matches were detected with your configured preferences (gluten).',
+    };
+
+    fixture.componentRef.setInput('status', DietaryVerificationStatus.Warning);
+    fixture.componentRef.setInput('matchedTerms', ['gluten']);
+    fixture.componentRef.setInput('informationalMessage', '   ');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('::DietaryAlert:WarningTitle');
+    expect(el.textContent).toContain('::DietaryAlert:WarningMessage');
+    expect(el.textContent).toContain('::DietaryAlert:SourceAttribution');
+    expect(el.textContent).not.toContain('Advertencia informativa');
+
+    // Mensaje localizado devuelto por el servidor en español
+    fixture.componentRef.setInput('informationalMessage', localizedServerMessages.es);
+    fixture.detectChanges();
+    expect(el.textContent).toContain(localizedServerMessages.es);
+
+    // Al cambiar idioma a inglés, el mensaje del servidor en 'en' reemplaza completamente el texto en español
+    fixture.componentRef.setInput('informationalMessage', localizedServerMessages.en);
+    fixture.detectChanges();
+    expect(el.textContent).toContain(localizedServerMessages.en);
+    expect(el.textContent).not.toContain('Advertencia informativa');
+  });
+
   it('should render compact badges when compact mode is enabled', () => {
     fixture.componentRef.setInput('compact', true);
 

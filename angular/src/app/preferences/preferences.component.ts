@@ -10,6 +10,8 @@ export type PreferencesViewStatus = 'loading' | 'error' | 'empty' | 'results';
 export const MAX_WATCHED_TERMS = 30;
 export const MIN_TERM_LENGTH = 2;
 export const MAX_TERM_LENGTH = 64;
+export const MAX_SERIALIZED_WATCHED_TERMS_LENGTH = 1024;
+export const TERM_SEPARATOR = ';';
 
 /** Normaliza un término a minúsculas sin acentos ni espacios redundantes, replicando la regla de dominio. */
 export function normalizeDietaryTerm(value: string): string {
@@ -42,6 +44,7 @@ export class PreferencesComponent {
   readonly maxWatchedTerms = MAX_WATCHED_TERMS;
   readonly minTermLength = MIN_TERM_LENGTH;
   readonly maxTermLength = MAX_TERM_LENGTH;
+  readonly maxSerializedWatchedTermsLength = MAX_SERIALIZED_WATCHED_TERMS_LENGTH;
 
   readonly viewStatus = signal<PreferencesViewStatus>('loading');
   readonly watchedTerms = signal<string[]>([]);
@@ -83,7 +86,7 @@ export class PreferencesComponent {
     this.loadPreferences();
   }
 
-  addTerm(): void {
+  addTerm(): boolean {
     this.saveSuccess.set(false);
     this.serverError.set(null);
 
@@ -91,25 +94,32 @@ export class PreferencesComponent {
 
     if (normalized.length < MIN_TERM_LENGTH || normalized.length > MAX_TERM_LENGTH) {
       this.clientValidationError.set('::Preferences:Validation:TermLength');
-      return;
+      return false;
     }
 
     const currentTerms = this.watchedTerms();
 
     if (currentTerms.includes(normalized)) {
       this.clientValidationError.set('::Preferences:Validation:DuplicateTerm');
-      return;
+      return false;
     }
 
     if (currentTerms.length >= MAX_WATCHED_TERMS) {
       this.clientValidationError.set('::Preferences:Validation:MaxTermsReached');
-      return;
+      return false;
+    }
+
+    const nextTerms = [...currentTerms, normalized];
+    if (nextTerms.join(TERM_SEPARATOR).length > MAX_SERIALIZED_WATCHED_TERMS_LENGTH) {
+      this.clientValidationError.set('::Preferences:Validation:MaxSerializedLength');
+      return false;
     }
 
     this.clientValidationError.set(null);
-    this.watchedTerms.set([...currentTerms, normalized]);
+    this.watchedTerms.set(nextTerms);
     this.termControl.setValue('');
     this.viewStatus.set('results');
+    return true;
   }
 
   removeTerm(term: string): void {
@@ -138,11 +148,16 @@ export class PreferencesComponent {
       return;
     }
 
+    if (this.termControl.value.trim().length > 0 && !this.addTerm()) {
+      return;
+    }
+
     const input: UpdateDietaryPreferenceDto = {
       watchedTerms: [...this.watchedTerms()],
       showAlertsOnScreen: this.showAlertsOnScreen(),
     };
 
+    this.clientValidationError.set(null);
     this.isSaving.set(true);
     this.serverError.set(null);
     this.saveSuccess.set(false);

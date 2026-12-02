@@ -15,8 +15,8 @@
           <div class="flex-grow-1">
             <div class="fw-semibold">{{ '::DietaryAlert:WarningTitle' | abpLocalization }}</div>
             <p class="mb-2 small">
-              @if (informationalMessage()) {
-                {{ informationalMessage() }}
+              @if (customMessage()) {
+                {{ customMessage() }}
               } @else {
                 {{ '::DietaryAlert:WarningMessage' | abpLocalization }}
               }
@@ -50,8 +50,8 @@
           <div class="flex-grow-1">
             <div class="fw-semibold">{{ '::DietaryAlert:UnverifiableTitle' | abpLocalization }}</div>
             <p class="mb-2 small">
-              @if (informationalMessage()) {
-                {{ informationalMessage() }}
+              @if (customMessage()) {
+                {{ customMessage() }}
               } @else {
                 {{ '::DietaryAlert:UnverifiableMessage' | abpLocalization }}
               }
@@ -78,8 +78,8 @@
           <div class="flex-grow-1">
             <div class="fw-semibold">{{ '::DietaryAlert:CompatibleTitle' | abpLocalization }}</div>
             <p class="mb-2 small">
-              @if (informationalMessage()) {
-                {{ informationalMessage() }}
+              @if (customMessage()) {
+                {{ customMessage() }}
               } @else {
                 {{ '::DietaryAlert:CompatibleMessage' | abpLocalization }}
               }

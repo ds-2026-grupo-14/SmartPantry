@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { LocalizationPipe } from '@abp/ng.core';
 import { DietaryVerificationStatus } from '../../../proxy/preferences';
 
@@ -14,6 +14,11 @@ export class DietaryAlertComponent {
   readonly matchedTerms = input<readonly string[]>([]);
   readonly informationalMessage = input<string | null | undefined>(null);
   readonly compact = input<boolean>(false);
+
+  readonly customMessage = computed(() => {
+    const trimmed = this.informationalMessage()?.trim();
+    return trimmed ? trimmed : null;
+  });
 
   readonly DietaryVerificationStatus = DietaryVerificationStatus;
 }

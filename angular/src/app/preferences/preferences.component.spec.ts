@@ -4,9 +4,11 @@ import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
 import {
+  MAX_SERIALIZED_WATCHED_TERMS_LENGTH,
   MAX_TERM_LENGTH,
   MAX_WATCHED_TERMS,
   PreferencesComponent,
+  TERM_SEPARATOR,
   normalizeDietaryTerm,
 } from './preferences.component';
 import { DietaryPreferenceDto, DietaryPreferenceService } from '../proxy/preferences';
@@ -211,10 +213,103 @@ describe('PreferencesComponent (Bloque 2)', () => {
     });
 
     component.termControl.setValue('termino31');
-    component.addTerm();
+    expect(component.addTerm()).toBe(false);
 
     expect(component.watchedTerms().length).toBe(MAX_WATCHED_TERMS);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:MaxTermsReached');
+  });
+
+  it('should enforce maximum serialized length of 1024 characters in addTerm()', () => {
+    fixture.detectChanges();
+    // 15 términos de 64 chars + 14 separadores ';' = 974 caracteres
+    const initialTerms = Array.from(
+      { length: 15 },
+      (_, i) => `t${String(i + 1).padStart(2, '0')}${'a'.repeat(61)}`,
+    );
+    expect(initialTerms.join(TERM_SEPARATOR).length).toBe(974);
+
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: initialTerms,
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    // 974 + 1 (';') + 50 = 1025 (> 1024) -> debe bloquearse
+    const overflowingTerm = `t16${'b'.repeat(47)}`;
+    expect(overflowingTerm.length).toBe(50);
+    component.termControl.setValue(overflowingTerm);
+    expect(component.addTerm()).toBe(false);
+    expect(component.watchedTerms().length).toBe(15);
+    expect(component.clientValidationError()).toBe('::Preferences:Validation:MaxSerializedLength');
+
+    // 974 + 1 (';') + 49 = 1024 (límite exacto) -> debe aceptarse
+    const exactBoundaryTerm = `t16${'b'.repeat(46)}`;
+    expect(exactBoundaryTerm.length).toBe(49);
+    component.termControl.setValue(exactBoundaryTerm);
+    expect(component.addTerm()).toBe(true);
+    expect(component.watchedTerms().length).toBe(16);
+    expect(component.watchedTerms().join(TERM_SEPARATOR).length).toBe(
+      MAX_SERIALIZED_WATCHED_TERMS_LENGTH,
+    );
+    expect(component.clientValidationError()).toBeNull();
+  });
+
+  it('should add valid pending input text automatically when save() is triggered', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    const savedDto: DietaryPreferenceDto = {
+      userId: 'user-1',
+      watchedTerms: ['gluten', 'mani'],
+      showAlertsOnScreen: true,
+    };
+    serviceMock.updateMyPreferences.mockReturnValue(of(savedDto));
+
+    component.termControl.setValue('  Maní  ');
+    component.save();
+    fixture.detectChanges();
+
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledWith(
+      { watchedTerms: ['gluten', 'mani'], showAlertsOnScreen: true },
+      { skipHandleError: true },
+    );
+    expect(component.termControl.value).toBe('');
+    expect(component.watchedTerms()).toEqual(['gluten', 'mani']);
+    expect(component.clientValidationError()).toBeNull();
+    expect(component.saveSuccess()).toBe(true);
+  });
+
+  it('should cancel save() and show validation error when pending input text is invalid', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    // Término pendiente demasiado corto
+    component.termControl.setValue('a');
+    component.save();
+    fixture.detectChanges();
+
+    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
+    expect(component.isSaving()).toBe(false);
+    expect(component.clientValidationError()).toBe('::Preferences:Validation:TermLength');
+
+    // Término pendiente duplicado
+    component.termControl.setValue('GLUTEN');
+    component.save();
+    fixture.detectChanges();
+
+    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
+    expect(component.clientValidationError()).toBe('::Preferences:Validation:DuplicateTerm');
   });
 
   it('should toggle showAlertsOnScreen and save preferences successfully', () => {
