@@ -171,4 +171,17 @@ public class UserDietaryPreferenceTests
         preference.WatchedTerms.ShouldBe(string.Empty);
         preference.GetWatchedTermsList().ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Should_Normalize_Via_Shared_DietaryTermNormalizer()
+    {
+        DietaryTermNormalizer.NormalizeTerm(null).ShouldBe(string.Empty);
+        DietaryTermNormalizer.NormalizeTerm("   ").ShouldBe(string.Empty);
+        DietaryTermNormalizer.NormalizeTerm("  Maní;  Tostado\t").ShouldBe("mani tostado");
+        DietaryTermNormalizer.NormalizeTerm("LÁCTEOS;").ShouldBe("lacteos");
+
+        DietaryTermNormalizer.NormalizeForComparison(null).ShouldBe(string.Empty);
+        DietaryTermNormalizer.NormalizeForComparison("   ").ShouldBe(string.Empty);
+        DietaryTermNormalizer.NormalizeForComparison("  Azúcar;  LÉCHE   Entera ").ShouldBe("azucar; leche entera");
+    }
 }

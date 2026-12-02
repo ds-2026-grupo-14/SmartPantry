@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Security.Claims;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Shouldly;
 using SmartPantry.Pantry;
 using SmartPantry.Products;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Identity;
+using Volo.Abp.Localization;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Validation;
@@ -193,6 +197,7 @@ public abstract class DietaryPreferenceAppServiceTests<TStartupModule> : SmartPa
             });
             notConfigured.VerificationStatus.ShouldBe(DietaryVerificationStatus.NotConfigured);
             notConfigured.MatchedTerms.ShouldBeEmpty();
+            notConfigured.InformationalMessage.ShouldBeNull();
 
             // Configurar términos vigilados
             await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
@@ -201,37 +206,82 @@ public abstract class DietaryPreferenceAppServiceTests<TStartupModule> : SmartPa
                 ShowAlertsOnScreen = true
             });
 
-            // 2. Coincidencia detectada -> Warning (con mensaje informativo BR-001)
-            var warning = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+            using (CultureHelper.Use("es"))
             {
-                Ingredients = "Harina de trigo, pasta de MANI tostado",
-                Allergens = "en:gluten"
-            });
-            warning.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
-            warning.MatchedTerms.ShouldBe(new List<string> { "gluten", "mani" });
-            warning.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
-            warning.InformationalMessage!.ShouldContain("Advertencia informativa");
-            warning.InformationalMessage!.ShouldContain("no constituye diagnóstico médico");
+                // 2. Coincidencia detectada -> Warning en español (con mensaje informativo BR-001)
+                var warningEs = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Harina de trigo, pasta de MANI tostado",
+                    Allergens = "en:gluten"
+                });
+                warningEs.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
+                warningEs.MatchedTerms.ShouldBe(new List<string> { "gluten", "mani" });
+                warningEs.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                warningEs.InformationalMessage!.ShouldContain("Advertencia informativa");
+                warningEs.InformationalMessage!.ShouldContain("gluten, mani");
+                warningEs.InformationalMessage!.ShouldContain("no constituye diagnóstico médico");
 
-            // 3. Datos faltantes sin coincidencia -> Unverifiable (BR-002)
-            var unverifiable = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
-            {
-                Ingredients = "Agua mineral, avena",
-                Allergens = null
-            });
-            unverifiable.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
-            unverifiable.MatchedTerms.ShouldBeEmpty();
-            unverifiable.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
-            unverifiable.InformationalMessage!.ShouldContain("No verificable");
+                // 3. Datos faltantes sin coincidencia -> Unverifiable en español (BR-002)
+                var unverifiableEs = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Agua mineral, avena",
+                    Allergens = null
+                });
+                unverifiableEs.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
+                unverifiableEs.MatchedTerms.ShouldBeEmpty();
+                unverifiableEs.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                unverifiableEs.InformationalMessage!.ShouldContain("No verificable");
 
-            // 4. Ambos campos completos y sin coincidencias -> Compatible
-            var compatible = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                // 4. Ambos campos completos y sin coincidencias -> Compatible en español
+                var compatibleEs = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Agua mineral, jugo de manzana",
+                    Allergens = "none"
+                });
+                compatibleEs.VerificationStatus.ShouldBe(DietaryVerificationStatus.Compatible);
+                compatibleEs.MatchedTerms.ShouldBeEmpty();
+                compatibleEs.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                compatibleEs.InformationalMessage!.ShouldContain("Sin coincidencias detectadas");
+            }
+
+            using (CultureHelper.Use("en"))
             {
-                Ingredients = "Agua mineral, jugo de manzana",
-                Allergens = "none"
-            });
-            compatible.VerificationStatus.ShouldBe(DietaryVerificationStatus.Compatible);
-            compatible.MatchedTerms.ShouldBeEmpty();
+                // 2b. Coincidencia detectada -> Warning localizado en inglés
+                var warningEn = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Harina de trigo, pasta de MANI tostado",
+                    Allergens = "en:gluten"
+                });
+                warningEn.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
+                warningEn.MatchedTerms.ShouldBe(new List<string> { "gluten", "mani" });
+                warningEn.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                warningEn.InformationalMessage!.ShouldContain("Informational warning");
+                warningEn.InformationalMessage!.ShouldContain("gluten, mani");
+                warningEn.InformationalMessage!.ShouldContain("does not constitute medical advice");
+                warningEn.InformationalMessage!.ShouldNotContain("Advertencia informativa");
+
+                // 3b. Datos faltantes -> Unverifiable localizado en inglés
+                var unverifiableEn = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Agua mineral, avena",
+                    Allergens = null
+                });
+                unverifiableEn.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
+                unverifiableEn.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                unverifiableEn.InformationalMessage!.ShouldContain("Unverifiable");
+                unverifiableEn.InformationalMessage!.ShouldNotContain("No verificable");
+
+                // 4b. Compatible localizado en inglés
+                var compatibleEn = await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Agua mineral, jugo de manzana",
+                    Allergens = "none"
+                });
+                compatibleEn.VerificationStatus.ShouldBe(DietaryVerificationStatus.Compatible);
+                compatibleEn.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+                compatibleEn.InformationalMessage!.ShouldContain("No matches detected");
+                compatibleEn.InformationalMessage!.ShouldNotContain("Sin coincidencias");
+            }
         }
     }
 
@@ -367,6 +417,185 @@ public abstract class DietaryPreferenceAppServiceTests<TStartupModule> : SmartPa
                 {
                     WatchedTerms = tooManyTerms,
                     ShowAlertsOnScreen = true
+                });
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Should_Reject_Anonymous_Access_With_AbpAuthorizationException()
+    {
+        typeof(DietaryPreferenceAppService)
+            .GetCustomAttribute<AuthorizeAttribute>()
+            .ShouldNotBeNull();
+
+        using (CurrentPrincipalAccessor.Change(new ClaimsPrincipal(new ClaimsIdentity())))
+        {
+            await Should.ThrowAsync<AbpAuthorizationException>(async () =>
+            {
+                await DietaryPreferenceAppService.GetMyPreferencesAsync();
+            });
+
+            await Should.ThrowAsync<AbpAuthorizationException>(async () =>
+            {
+                await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+                {
+                    WatchedTerms = new List<string> { "gluten" },
+                    ShowAlertsOnScreen = true
+                });
+            });
+
+            await Should.ThrowAsync<AbpAuthorizationException>(async () =>
+            {
+                await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Harina de trigo",
+                    Allergens = "en:gluten"
+                });
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Should_Enforce_MaxSerializedWatchedTermsLength_1024_In_AppService()
+    {
+        var user = await CreateTestUserAsync("serialized_limit");
+
+        using (ChangeCurrentUser(user))
+        {
+            // Límite exacto: 15 términos de 64 chars + 1 término de 49 chars + 15 separadores ';' = 1024
+            var exactBoundaryTerms = Enumerable.Range(1, 15)
+                .Select(i => $"t{i:D2}" + new string('a', 61))
+                .Append("t16" + new string('b', 46))
+                .ToList();
+            string.Join(PreferenceConsts.TermSeparator, exactBoundaryTerms).Length
+                .ShouldBe(PreferenceConsts.MaxSerializedWatchedTermsLength);
+
+            var saved = await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+            {
+                WatchedTerms = exactBoundaryTerms,
+                ShowAlertsOnScreen = true
+            });
+            saved.WatchedTerms.Count.ShouldBe(16);
+
+            // Exceso: 15 términos de 64 chars + 1 término de 50 chars + 15 separadores = 1025 (> 1024)
+            var overflowingTerms = Enumerable.Range(1, 15)
+                .Select(i => $"t{i:D2}" + new string('a', 61))
+                .Append("t16" + new string('b', 47))
+                .ToList();
+            string.Join(PreferenceConsts.TermSeparator, overflowingTerms).Length
+                .ShouldBe(PreferenceConsts.MaxSerializedWatchedTermsLength + 1);
+
+            using (CultureHelper.Use("es"))
+            {
+                var exEs = await Should.ThrowAsync<AbpValidationException>(async () =>
+                {
+                    await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+                    {
+                        WatchedTerms = overflowingTerms,
+                        ShowAlertsOnScreen = true
+                    });
+                });
+
+                exEs.ValidationErrors.ShouldContain(e =>
+                    e.ErrorMessage != null && e.ErrorMessage.Contains("1024"));
+            }
+
+            using (CultureHelper.Use("en"))
+            {
+                var exEn = await Should.ThrowAsync<AbpValidationException>(async () =>
+                {
+                    await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+                    {
+                        WatchedTerms = overflowingTerms,
+                        ShowAlertsOnScreen = true
+                    });
+                });
+
+                exEn.ValidationErrors.ShouldContain(e =>
+                    e.ErrorMessage != null &&
+                    e.ErrorMessage.Contains("exceeds the maximum limit of 1024 characters"));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Should_Report_All_Concurrent_Validation_Errors_Localized()
+    {
+        var user = await CreateTestUserAsync("concurrent_val");
+
+        // Combina: término corto (<2), término largo (>64), >30 términos y >1024 chars serializados
+        var concurrentInvalidTerms = new List<string>
+        {
+            "a",
+            new string('z', PreferenceConsts.MaxTermLength + 1)
+        };
+        concurrentInvalidTerms.AddRange(
+            Enumerable.Range(1, PreferenceConsts.MaxWatchedTermsCount)
+                .Select(i => $"termino_{i:D2}_" + new string('k', 30)));
+
+        using (ChangeCurrentUser(user))
+        {
+            using (CultureHelper.Use("es"))
+            {
+                var exEs = await Should.ThrowAsync<AbpValidationException>(async () =>
+                {
+                    await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+                    {
+                        WatchedTerms = concurrentInvalidTerms,
+                        ShowAlertsOnScreen = true
+                    });
+                });
+
+                exEs.ValidationErrors.Count.ShouldBe(4);
+                exEs.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("al menos 2 caracteres"));
+                exEs.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("superar los 64 caracteres"));
+                exEs.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("más de 30 términos"));
+                exEs.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("1024 caracteres"));
+            }
+
+            using (CultureHelper.Use("en"))
+            {
+                var exEn = await Should.ThrowAsync<AbpValidationException>(async () =>
+                {
+                    await DietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+                    {
+                        WatchedTerms = concurrentInvalidTerms,
+                        ShowAlertsOnScreen = true
+                    });
+                });
+
+                exEn.ValidationErrors.Count.ShouldBe(4);
+                exEn.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("at least 2 characters"));
+                exEn.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("exceed 64 characters"));
+                exEn.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("more than 30 watched terms"));
+                exEn.ValidationErrors.ShouldContain(e => e.ErrorMessage!.Contains("1024 characters"));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Should_Reject_EvaluateProduct_When_Payload_Exceeds_ProductConsts_Limits()
+    {
+        var user = await CreateTestUserAsync("eval_bounds");
+
+        using (ChangeCurrentUser(user))
+        {
+            await Should.ThrowAsync<AbpValidationException>(async () =>
+            {
+                await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = new string('a', ProductConsts.MaxIngredientsLength + 1),
+                    Allergens = "none"
+                });
+            });
+
+            await Should.ThrowAsync<AbpValidationException>(async () =>
+            {
+                await DietaryPreferenceAppService.EvaluateProductAsync(new EvaluateProductDietaryDto
+                {
+                    Ingredients = "Agua",
+                    Allergens = new string('b', ProductConsts.MaxAllergensLength + 1)
                 });
             });
         }

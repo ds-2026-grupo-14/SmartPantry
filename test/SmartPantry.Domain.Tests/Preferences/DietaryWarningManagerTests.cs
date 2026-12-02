@@ -357,4 +357,36 @@ public class DietaryWarningManagerTests
         DietaryWarningManager.NormalizeForComparison("   ").ShouldBe(string.Empty);
         DietaryWarningManager.NormalizeForComparison("  LÉCHE   Descremada\t(Maní) ").ShouldBe("leche descremada (mani)");
     }
+
+    [Fact]
+    public async Task Should_Truncate_Warning_Message_To_MaxMessageLength_With_Ellipsis()
+    {
+        // 16 términos únicos de 40 caracteres -> serializados: 16*40 + 15 = 655 <= 1024 (válido)
+        // Al coincidir todos, el mensaje supera holgadamente PantryWarningConsts.MaxMessageLength (512)
+        var longTerms = Enumerable.Range(1, 16)
+            .Select(i => $"ingrediente_{i:D2}_" + new string('a', 25))
+            .ToList();
+        var preference = CreatePreference(longTerms);
+        var ingredients = string.Join(", ", longTerms);
+
+        var result = _manager.Evaluate(
+            ingredients: ingredients,
+            allergens: "none",
+            preference: preference);
+
+        result.Status.ShouldBe(DietaryVerificationStatus.Warning);
+        result.MatchedTerms.Count.ShouldBe(longTerms.Count);
+        result.WarningMessage.ShouldNotBeNullOrWhiteSpace();
+        result.WarningMessage!.Length.ShouldBe(PantryWarningConsts.MaxMessageLength);
+        result.WarningMessage!.EndsWith("...", StringComparison.Ordinal).ShouldBeTrue();
+
+        // Verifica además que la persistencia en PantryItemWarning acepta el mensaje truncado sin error
+        var product = CreateProduct(ingredients: ingredients, allergens: "none");
+        var item = CreatePantryItem(product.Id);
+
+        await _manager.SyncItemDietaryWarningAsync(item, product, preference);
+        _warningsDb.Count.ShouldBe(1);
+        _warningsDb[0].Message.ShouldBe(result.WarningMessage);
+        _warningsDb[0].Message.Length.ShouldBe(PantryWarningConsts.MaxMessageLength);
+    }
 }

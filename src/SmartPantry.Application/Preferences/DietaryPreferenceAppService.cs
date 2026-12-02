@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Localization;
 using SmartPantry.Pantry;
 using SmartPantry.Products;
+using Volo.Abp;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Users;
 
@@ -32,7 +35,7 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
 
     public async Task<DietaryPreferenceDto> GetMyPreferencesAsync()
     {
-        var currentUserId = CurrentUser.GetId();
+        var currentUserId = GetAuthenticatedUserId();
         var entity = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
 
         if (entity is null)
@@ -51,7 +54,7 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
 
     public async Task<DietaryPreferenceDto> UpdateMyPreferencesAsync(UpdateDietaryPreferenceDto input)
     {
-        var currentUserId = CurrentUser.GetId();
+        var currentUserId = GetAuthenticatedUserId();
         var entity = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
 
         if (entity is null)
@@ -87,23 +90,33 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
 
     public async Task<DietaryEvaluationDto> EvaluateProductAsync(EvaluateProductDietaryDto input)
     {
-        var currentUserId = CurrentUser.GetId();
+        var currentUserId = GetAuthenticatedUserId();
         var preference = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
 
         return BuildEvaluationDto(
             _dietaryWarningManager.Evaluate(input.Ingredients, input.Allergens, preference));
     }
 
-    public static DietaryEvaluationDto BuildEvaluationDto(DietaryEvaluationResult result)
+    private DietaryEvaluationDto BuildEvaluationDto(DietaryEvaluationResult result)
     {
+        return BuildEvaluationDto(result, L);
+    }
+
+    public static DietaryEvaluationDto BuildEvaluationDto(
+        DietaryEvaluationResult result,
+        IStringLocalizer localizer)
+    {
+        Check.NotNull(result, nameof(result));
+        Check.NotNull(localizer, nameof(localizer));
+
         var message = result.Status switch
         {
             DietaryVerificationStatus.Warning =>
-                $"Advertencia informativa: se detectaron coincidencias con sus preferencias configuradas ({string.Join(", ", result.MatchedTerms)}). Esta información proviene de Open Food Facts y no constituye diagnóstico médico.",
+                localizer["DietaryAlert:Evaluation:WarningMessage", string.Join(", ", result.MatchedTerms)].Value,
             DietaryVerificationStatus.Unverifiable =>
-                "No verificable: el proveedor externo no informa la totalidad de ingredientes o alérgenos para descartar coincidencias con sus preferencias.",
+                localizer["DietaryAlert:Evaluation:UnverifiableMessage"].Value,
             DietaryVerificationStatus.Compatible =>
-                "Sin coincidencias detectadas con sus preferencias configuradas. Esta información es estrictamente informativa y no constituye diagnóstico médico.",
+                localizer["DietaryAlert:Evaluation:CompatibleMessage"].Value,
             _ => null
         };
 
@@ -113,6 +126,16 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
             MatchedTerms = result.MatchedTerms.ToList(),
             InformationalMessage = message
         };
+    }
+
+    private Guid GetAuthenticatedUserId()
+    {
+        if (!CurrentUser.IsAuthenticated || !CurrentUser.Id.HasValue)
+        {
+            throw new AbpAuthorizationException();
+        }
+
+        return CurrentUser.GetId();
     }
 
     private static DietaryPreferenceDto MapToDto(UserDietaryPreference entity) => new()

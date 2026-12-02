@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Text;
+using Microsoft.Extensions.Localization;
+using SmartPantry.Localization;
 
 namespace SmartPantry.Preferences;
 
@@ -19,8 +20,13 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
             yield break;
         }
 
+        var localizer = validationContext.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+            as IStringLocalizer<SmartPantryResource>;
+
         var uniqueNormalizedTerms = new HashSet<string>(StringComparer.Ordinal);
         var totalSerializedLength = 0;
+        var hasTooShortError = false;
+        var hasTooLongError = false;
 
         foreach (var rawTerm in WatchedTerms)
         {
@@ -29,25 +35,38 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
                 continue;
             }
 
-            var normalized = NormalizeTerm(rawTerm);
+            var normalized = DietaryTermNormalizer.NormalizeTerm(rawTerm);
 
             if (normalized.Length < PreferenceConsts.MinTermLength)
             {
-                yield return new ValidationResult(
-                    $"Cada término vigilado debe tener al menos {PreferenceConsts.MinTermLength} caracteres.",
-                    new[] { nameof(WatchedTerms) });
-                yield break;
+                if (!hasTooShortError)
+                {
+                    hasTooShortError = true;
+                    yield return new ValidationResult(
+                        Localize(
+                            localizer,
+                            "Preferences:Validation:TermTooShort",
+                            "Each watched term must be at least {0} characters long.",
+                            PreferenceConsts.MinTermLength),
+                        new[] { nameof(WatchedTerms) });
+                }
             }
-
-            if (normalized.Length > PreferenceConsts.MaxTermLength)
+            else if (normalized.Length > PreferenceConsts.MaxTermLength)
             {
-                yield return new ValidationResult(
-                    $"Cada término vigilado no puede superar los {PreferenceConsts.MaxTermLength} caracteres.",
-                    new[] { nameof(WatchedTerms) });
-                yield break;
+                if (!hasTooLongError)
+                {
+                    hasTooLongError = true;
+                    yield return new ValidationResult(
+                        Localize(
+                            localizer,
+                            "Preferences:Validation:TermTooLong",
+                            "Each watched term cannot exceed {0} characters.",
+                            PreferenceConsts.MaxTermLength),
+                        new[] { nameof(WatchedTerms) });
+                }
             }
 
-            if (uniqueNormalizedTerms.Add(normalized))
+            if (!string.IsNullOrEmpty(normalized) && uniqueNormalizedTerms.Add(normalized))
             {
                 totalSerializedLength += (uniqueNormalizedTerms.Count > 1 ? 1 : 0) + normalized.Length;
             }
@@ -56,47 +75,34 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
         if (uniqueNormalizedTerms.Count > PreferenceConsts.MaxWatchedTermsCount)
         {
             yield return new ValidationResult(
-                $"No puede configurar más de {PreferenceConsts.MaxWatchedTermsCount} términos vigilados.",
+                Localize(
+                    localizer,
+                    "Preferences:Validation:TooManyWatchedTerms",
+                    "You cannot configure more than {0} watched terms.",
+                    PreferenceConsts.MaxWatchedTermsCount),
                 new[] { nameof(WatchedTerms) });
         }
 
         if (totalSerializedLength > PreferenceConsts.MaxSerializedWatchedTermsLength)
         {
             yield return new ValidationResult(
-                $"La lista de términos vigilados supera el límite máximo de {PreferenceConsts.MaxSerializedWatchedTermsLength} caracteres.",
+                Localize(
+                    localizer,
+                    "Preferences:Validation:WatchedTermsOverflow",
+                    "The watched terms list exceeds the maximum limit of {0} characters.",
+                    PreferenceConsts.MaxSerializedWatchedTermsLength),
                 new[] { nameof(WatchedTerms) });
         }
     }
 
-    private static string NormalizeTerm(string value)
+    private static string Localize(
+        IStringLocalizer<SmartPantryResource>? localizer,
+        string key,
+        string fallback,
+        params object[] args)
     {
-        var withoutSeparator = value.Replace(PreferenceConsts.TermSeparator.ToString(), string.Empty);
-        var decomposed = withoutSeparator.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        var previousWasWhitespace = false;
-
-        foreach (var ch in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            if (char.IsWhiteSpace(ch))
-            {
-                if (!previousWasWhitespace && builder.Length > 0)
-                {
-                    builder.Append(' ');
-                    previousWasWhitespace = true;
-                }
-
-                continue;
-            }
-
-            builder.Append(ch);
-            previousWasWhitespace = false;
-        }
-
-        return builder.ToString().Trim().Normalize(NormalizationForm.FormC);
+        return localizer is not null
+            ? localizer[key, args].Value
+            : string.Format(CultureInfo.InvariantCulture, fallback, args);
     }
 }

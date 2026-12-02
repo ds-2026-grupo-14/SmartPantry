@@ -92,6 +92,11 @@
     "Preferences:Validation:TermLength": "Cada término debe tener entre 2 y 64 caracteres.",
     "Preferences:Validation:DuplicateTerm": "Este término ya se encuentra en su lista de vigilancia.",
     "Preferences:Validation:MaxTermsReached": "Ha alcanzado el límite máximo de 30 términos vigilados.",
+    "Preferences:Validation:MaxSerializedLength": "La lista de términos vigilados supera el límite máximo de 1024 caracteres.",
+    "Preferences:Validation:TermTooShort": "Cada término vigilado debe tener al menos {0} caracteres.",
+    "Preferences:Validation:TermTooLong": "Cada término vigilado no puede superar los {0} caracteres.",
+    "Preferences:Validation:TooManyWatchedTerms": "No puede configurar más de {0} términos vigilados.",
+    "Preferences:Validation:WatchedTermsOverflow": "La lista de términos vigilados supera el límite máximo de {0} caracteres.",
     "Preferences:EthicalDisclaimerTitle": "Aviso ético e informativo (No constituye consejo médico)",
     "Preferences:EthicalDisclaimerText": "Las advertencias generadas por SmartPantry son estrictamente informativas y se basan en coincidencias textuales sobre datos públicos provistos por Open Food Facts (bajo licencia ODbL). No constituyen diagnóstico médico, prescripción nutricional ni garantía de inocuidad. Verifique siempre el envase físico original.",
     "DietaryAlert:CompatibleTitle": "Sin coincidencias detectadas",
@@ -100,6 +105,9 @@
     "DietaryAlert:WarningMessage": "Se detectaron coincidencias con sus términos vigilados:",
     "DietaryAlert:UnverifiableTitle": "No verificable por datos incompletos",
     "DietaryAlert:UnverifiableMessage": "El proveedor no informa la totalidad de ingredientes o alérgenos. No es posible descartar coincidencias con sus preferencias.",
+    "DietaryAlert:Evaluation:WarningMessage": "Advertencia informativa: se detectaron coincidencias con sus preferencias configuradas ({0}). Esta información proviene de Open Food Facts y no constituye diagnóstico médico.",
+    "DietaryAlert:Evaluation:UnverifiableMessage": "No verificable: el proveedor externo no informa la totalidad de ingredientes o alérgenos para descartar coincidencias con sus preferencias.",
+    "DietaryAlert:Evaluation:CompatibleMessage": "Sin coincidencias detectadas con sus preferencias configuradas. Esta información es estrictamente informativa y no constituye diagnóstico médico.",
     "DietaryAlert:SourceAttribution": "Fuente: Open Food Facts (ODbL). Información estrictamente orientativa, no constituye diagnóstico médico."
   }
 }

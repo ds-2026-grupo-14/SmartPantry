@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SmartPantry.Pantry;
@@ -151,38 +149,7 @@ public class DietaryWarningManager : DomainService
 
     public static string NormalizeForComparison(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return string.Empty;
-        }
-
-        var decomposed = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        var previousWasWhitespace = false;
-
-        foreach (var ch in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            if (char.IsWhiteSpace(ch))
-            {
-                if (!previousWasWhitespace && builder.Length > 0)
-                {
-                    builder.Append(' ');
-                    previousWasWhitespace = true;
-                }
-
-                continue;
-            }
-
-            builder.Append(ch);
-            previousWasWhitespace = false;
-        }
-
-        return builder.ToString().Trim().Normalize(NormalizationForm.FormC);
+        return DietaryTermNormalizer.NormalizeForComparison(value);
     }
 
     private async Task<bool> ApplyWarningStateAsync(
