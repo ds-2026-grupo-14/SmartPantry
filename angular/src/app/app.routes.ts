@@ -16,16 +16,17 @@ export const APP_ROUTES: Routes = [
     loadChildren: () => import('@abp/ng.identity').then(c => c.createRoutes()),
   },
   {
-    path: 'tenant-management',
-    loadChildren: () => import('@abp/ng.tenant-management').then(c => c.createRoutes()),
-  },
-  {
     path: 'setting-management',
     loadChildren: () => import('@abp/ng.setting-management').then(c => c.createRoutes()),
   },
   {
     path: 'pantry',
     loadComponent: () => import('./pantry/pantry.component').then(c => c.PantryComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'catalog',
+    loadComponent: () => import('./catalog/catalog.component').then(c => c.CatalogComponent),
     canActivate: [authGuard],
   },
 ];

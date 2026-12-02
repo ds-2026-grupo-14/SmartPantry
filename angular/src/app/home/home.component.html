@@ -53,6 +53,11 @@
           <p class="card-text text-muted flex-grow-1">
             {{ '::Home:CatalogCardDescription' | abpLocalization }}
           </p>
+          @if (hasLoggedIn) {
+            <a routerLink="/catalog" class="btn btn-outline-success mt-2">
+              {{ '::Home:GoToCatalog' | abpLocalization }} <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          }
         </div>
       </div>
     </div>

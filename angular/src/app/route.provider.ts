@@ -24,5 +24,12 @@ function configureRoutes() {
       order: 2,
       layout: eLayoutType.application,
     },
+    {
+      path: '/catalog',
+      name: '::Menu:Catalog',
+      iconClass: 'fas fa-search',
+      order: 3,
+      layout: eLayoutType.application,
+    },
   ]);
 }

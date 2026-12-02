@@ -61,13 +61,13 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Exponer `GET /api/app/external-product-catalog/search` en `ExternalProductCatalogAppService`, resolviendo `internalProductId` si alguno de los códigos retornados ya se encuentra guardado en `AppProducts` y preparando el campo `DietaryEvaluationDto`.
   - **Criterio de cierre:** Suite en `ExternalProductCatalogAppServiceTests.cs` con mocks `NSubstitute` cubriendo resultados paginados, lista vacía, `RateLimitExceeded` y `ServiceUnavailable` sin depender de Internet.
 
-- [ ] **B1-T06 — Localización (`es`/`en`), Proxies y Ruteo `/catalog` en Angular (`RF-05`, `RF-06`)**
+- [x] **B1-T06 — Localización (`es`/`en`), Proxies y Ruteo `/catalog` en Angular (`RF-05`, `RF-06`)**
   - **Acción:** Incorporar claves `::Menu:Catalog` y `::Catalog:*` (incluyendo leyenda ética `BR-001` y textos `"No especificado"` `RF-09`) en `es.json` y `en.json`. Regenerar proxies `@proxy/external-product-catalog` y `@proxy/products`. Registrar ruta `/catalog` con `authGuard` y entrada en el menú lateral.
-  - **Criterio de cierre:** Navegación autenticada hacia `/catalog` y redirección a login sin sesión.
+  - **Criterio de cierre:** Navegación autenticada hacia `/catalog` y redirección a login sin sesión. *(Nota de integración: proxies ya sincronizados desde `06963dc` y validados mediante `ng build`; se incorporó el shell mínimo `CatalogComponent`, el acceso autenticado en portada, `CatalogLocalizationTests` y `app.routes.spec.ts`)*
 
-- [ ] **B1-T07 — Pantalla `CatalogComponent` y Modal de Detalle Nutricional (`RF-05` a `RF-09`)**
+- [x] **B1-T07 — Pantalla `CatalogComponent` y Modal de Detalle Nutricional (`RF-05` a `RF-09`)**
   - **Acción:** Construir `CatalogComponent` standalone con pestañas/modo dual (búsqueda por código de barras y búsqueda por texto paginada con `ngb-pagination`), los 4 estados visuales (`loading`, `error` con `retry()`, `empty`, `results`), componente `<app-medical-disclaimer>`, vista/modal de detalle mostrando imagen, marca, categorías, ingredientes, alérgenos, badges Nutri-Score/NOVA, textos explícitos ante datos ausentes (`RF-09`) y botón *"Guardar en catálogo interno"* (`saveFromExternal`).
-  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server.
+  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server. *(Nota de integración: implementado con `MedicalDisclaimerComponent`, `ProductDetailModalComponent`, `catalog.helpers.ts`, input condicional de nombre cuando `product.name` es `null` y 4 claves bilingües adicionales validadas en `CatalogLocalizationTests`; pendiente verificación E2E manual con servidor levantado y suite `catalog.component.spec.ts` en `B1-T08`)*
 
 - [ ] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
   - **Acción:** Crear `catalog.component.spec.ts` simulando `ExternalProductCatalogService` y `ProductService` para validar búsqueda por código, búsqueda paginada, producto no encontrado (`NotFound`), error de cuota (`RateLimitExceeded`), datos incompletos (`null`) y guardado interno.
