@@ -1,0 +1,250 @@
+<div class="card integration-metrics">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <h5 class="card-title mb-1">{{ '::Metrics:Title' | abpLocalization }}</h5>
+      <p class="text-muted small mb-0">{{ '::Metrics:Subtitle' | abpLocalization }}</p>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-outline-primary btn-sm"
+      [disabled]="viewStatus() === 'loading'"
+      (click)="retry()"
+    >
+      <i class="fa fa-sync-alt me-1" aria-hidden="true"></i>
+      {{ '::Metrics:Refresh' | abpLocalization }}
+    </button>
+  </div>
+
+  <div class="card-body">
+    <!-- Barra de filtros temporales -->
+    <div class="metrics-filters mb-4 p-3 border rounded bg-light-subtle">
+      <div class="d-flex flex-wrap align-items-end justify-content-between gap-3">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Date range presets">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="activePreset() === '24h'"
+            [class.btn-outline-secondary]="activePreset() !== '24h'"
+            (click)="selectPreset('24h')"
+          >
+            {{ '::Metrics:Last24h' | abpLocalization }}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="activePreset() === '7d'"
+            [class.btn-outline-secondary]="activePreset() !== '7d'"
+            (click)="selectPreset('7d')"
+          >
+            {{ '::Metrics:Last7Days' | abpLocalization }}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="activePreset() === '30d'"
+            [class.btn-outline-secondary]="activePreset() !== '30d'"
+            (click)="selectPreset('30d')"
+          >
+            {{ '::Metrics:Last30Days' | abpLocalization }}
+          </button>
+        </div>
+
+        <form
+          class="d-flex flex-wrap align-items-end gap-2"
+          [formGroup]="filterForm"
+          (ngSubmit)="applyCustomRange()"
+        >
+          <div>
+            <label class="form-label form-label-sm mb-1" for="metricsFromDate">
+              {{ '::Metrics:FromDate' | abpLocalization }}
+            </label>
+            <input
+              id="metricsFromDate"
+              type="date"
+              class="form-control form-control-sm"
+              formControlName="fromDate"
+            />
+          </div>
+
+          <div>
+            <label class="form-label form-label-sm mb-1" for="metricsToDate">
+              {{ '::Metrics:ToDate' | abpLocalization }}
+            </label>
+            <input
+              id="metricsToDate"
+              type="date"
+              class="form-control form-control-sm"
+              formControlName="toDate"
+            />
+          </div>
+
+          <button
+            type="submit"
+            class="btn btn-primary btn-sm"
+            [disabled]="filterForm.invalid || viewStatus() === 'loading'"
+          >
+            {{ '::Metrics:ApplyFilter' | abpLocalization }}
+          </button>
+        </form>
+      </div>
+
+      @if (filterForm.hasError('invalidDateRange')) {
+        <div class="text-danger small mt-2" role="alert">
+          {{ '::Metrics:Validation:InvalidRange' | abpLocalization }}
+        </div>
+      }
+    </div>
+
+    <!-- Estados principales -->
+    @switch (viewStatus()) {
+      @case ('loading') {
+        <div class="text-center py-5" role="status" aria-live="polite">
+          <div class="spinner-border spinner-border-sm me-2" aria-hidden="true"></div>
+          <span>{{ '::Metrics:Loading' | abpLocalization }}</span>
+        </div>
+      }
+
+      @case ('error') {
+        <div
+          class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0"
+          role="alert"
+        >
+          <span>{{ '::Metrics:ErrorState' | abpLocalization }}</span>
+          <button type="button" class="btn btn-outline-danger btn-sm" (click)="retry()">
+            <i class="fa fa-redo me-1" aria-hidden="true"></i>
+            {{ '::Metrics:Retry' | abpLocalization }}
+          </button>
+        </div>
+      }
+
+      @case ('empty') {
+        <div class="alert alert-info mb-0" role="status">
+          {{ '::Metrics:EmptyState' | abpLocalization }}
+        </div>
+      }
+
+      @case ('results') {
+        @if (summary(); as data) {
+          <!-- Tarjetas KPI -->
+          <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-4">
+            <div class="col">
+              <div class="card h-100 kpi-card border-primary-subtle">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">{{ '::Metrics:TotalCalls' | abpLocalization }}</div>
+                  <div class="fs-3 fw-bold text-primary" data-testid="kpi-total-calls">
+                    {{ data.totalCalls ?? 0 }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card h-100 kpi-card border-success-subtle">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">{{ '::Metrics:SuccessfulCalls' | abpLocalization }}</div>
+                  <div class="fs-3 fw-bold text-success" data-testid="kpi-successful-calls">
+                    {{ data.successfulCalls ?? 0 }}
+                  </div>
+                  <div class="text-muted small mt-1" data-testid="kpi-not-found-calls">
+                    {{ '::Metrics:NotFoundCalls' | abpLocalization }}: {{ data.notFoundCalls ?? 0 }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card h-100 kpi-card border-warning-subtle">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">{{ '::Metrics:RateLimitedCalls' | abpLocalization }}</div>
+                  <div
+                    class="fs-3 fw-bold"
+                    [class.text-warning]="(data.rateLimitedCalls ?? 0) > 0"
+                    [class.text-body]="(data.rateLimitedCalls ?? 0) === 0"
+                    data-testid="kpi-rate-limited-calls"
+                  >
+                    {{ data.rateLimitedCalls ?? 0 }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card h-100 kpi-card border-danger-subtle">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">
+                    {{ '::Metrics:ServiceUnavailableCalls' | abpLocalization }}
+                  </div>
+                  <div
+                    class="fs-3 fw-bold"
+                    [class.text-danger]="(data.serviceUnavailableCalls ?? 0) > 0"
+                    [class.text-body]="(data.serviceUnavailableCalls ?? 0) === 0"
+                    data-testid="kpi-unavailable-calls"
+                  >
+                    {{ data.serviceUnavailableCalls ?? 0 }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card h-100 kpi-card">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">{{ '::Metrics:AverageLatency' | abpLocalization }}</div>
+                  <div class="fs-3 fw-bold" data-testid="kpi-avg-latency">
+                    {{ data.averageDurationMs ?? 0 | number: '1.0-1' }} ms
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card h-100 kpi-card">
+                <div class="card-body">
+                  <div class="text-muted small mb-1">{{ '::Metrics:MaxLatency' | abpLocalization }}</div>
+                  <div class="fs-3 fw-bold" data-testid="kpi-max-latency">
+                    {{ data.maxDurationMs ?? 0 }} ms
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desglose por operación -->
+          <h6 class="fw-semibold mb-3">{{ '::Metrics:ByOperationTitle' | abpLocalization }}</h6>
+          <div class="table-responsive">
+            <table class="table table-striped align-middle mb-3">
+              <thead>
+                <tr>
+                  <th>{{ '::Metrics:OperationType' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::Metrics:TotalCalls' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::Metrics:ErrorRate' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::Metrics:AverageLatency' | abpLocalization }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (op of data.byOperation ?? []; track op.operationType) {
+                  <tr>
+                    <td class="fw-semibold">{{ operationLabelKey(op.operationType) | abpLocalization }}</td>
+                    <td class="text-end">{{ op.totalCalls ?? 0 }}</td>
+                    <td class="text-end">
+                      <span class="badge" [class]="errorRateBadgeClass(op.errorRatePercent)">
+                        {{ op.errorRatePercent ?? 0 | number: '1.0-1' }}%
+                      </span>
+                    </td>
+                    <td class="text-end">{{ op.averageDurationMs ?? 0 | number: '1.0-1' }} ms</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="text-muted small">
+            {{ '::Metrics:PeriodLabel' | abpLocalization }}:
+            {{ data.fromUtc | date: 'dd/MM/yyyy HH:mm' }} — {{ data.toUtc | date: 'dd/MM/yyyy HH:mm' }}
+          </div>
+        }
+      }
+    }
+  </div>
+</div>

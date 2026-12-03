@@ -166,9 +166,9 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Configurar `Microsoft.AspNetCore.RateLimiting` (`ExternalCatalogPolicy` particionada por `CurrentUser.Id`: máx. 30 req/min código, 10 req/min búsqueda textual) protegiendo los endpoints de consulta externa contra abuso accidental o automatizado.
   - **Criterio de cierre:** Respuesta controlada `429` verificada al superar el umbral configurado. *(Verificado con 44/44 tests de dominio y middleware `UseRateLimiter` activo para `/api/app/external-product-catalog/*`).*
 
-- [ ] **B4-T05 — Tablero Administrativo `IntegrationMetricsComponent` en Angular (`HU-05`)**
+- [x] **B4-T05 — Tablero Administrativo `IntegrationMetricsComponent` en Angular (`HU-05`)**
   - **Acción:** Agregar claves `::Menu:IntegrationMetrics` y `::Metrics:*` en `es.json`/`en.json`, generar `@proxy/integration-metrics`, configurar ruta `/admin/integration-metrics` protegida con `authGuard` + `permissionGuard` (`requiredPolicy: 'SmartPantry.IntegrationMetrics'`) y construir el tablero con tarjetas KPI, filtro de rango de fechas, tabla por operación y estados `loading`/`error`/`empty`/`results` + tests en `integration-metrics.component.spec.ts`.
-  - **Criterio de cierre:** Ítem de menú visible únicamente para administradores y bloqueado para usuarios estándar.
+  - **Criterio de cierre:** Ítem de menú visible únicamente para administradores y bloqueado para usuarios estándar. *(Verificado con 19/19 tests en Vitest y `yarn build` en verde).*
 
 - [ ] **B4-T06 — Configuración de `CodeCoverage.runsettings` y Auditoría de Meta $\ge 70\%$ (`RNF Calidad`)**
   - **Acción:** Crear `CodeCoverage.runsettings` en la raíz incluyendo `SmartPantry.Domain` y `SmartPantry.Application` y excluyendo DTOs, migraciones, mappers generados, workers de infraestructura pura y clases `*Module.cs`. Ejecutar recolección Cobertura XML y reforzar tests unitarios donde sea necesario hasta superar holgadamente el **70% de líneas ejecutables**.
