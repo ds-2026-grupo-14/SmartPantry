@@ -158,9 +158,9 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Implementar `IExternalApiCallLogger` utilizando un `UnitOfWork` independiente (`requiresNew: true`) y `Stopwatch` en las llamadas externas para registrar duración, código HTTP y resultado incluso cuando la invocación arroja `RateLimitExceededException` o `ServiceUnavailableException`.
   - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout). *(Verificado con 34/34 tests de dominio y 28/28 de EF Core; pendiente instrumentar `SearchByTextAsync` en B4-T07 al integrarse Bloque 1).*
 
-- [ ] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
+- [x] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
   - **Acción:** Registrar el permiso `SmartPantryPermissions.IntegrationMetrics.Default` en `SmartPantryPermissionDefinitionProvider` (asignado por defecto al rol `admin`). Implementar `IntegrationMetricsAppService.GetSummaryAsync` (`GET /api/app/integration-metrics/summary`) calculando totales, tasa de error, excesos de cuota, latencia media/máxima y desglose por `OperationType`.
-  - **Criterio de cierre:** Tests en `IntegrationMetricsAppServiceTests.cs` verificando agregaciones exactas, rechazo `401` sin sesión y rechazo `403 Forbidden` para un usuario estándar sin rol `admin`.
+  - **Criterio de cierre:** Tests en `IntegrationMetricsAppServiceTests.cs` verificando agregaciones exactas, rechazo `401` sin sesión y rechazo `403 Forbidden` para un usuario estándar sin rol `admin`. *(Verificado con 33/33 tests EF Core y `DbMigrator` sembrando el permiso en SQL Server).*
 
 - [ ] **B4-T04 — Rate Limiting en `SmartPantryHttpApiHostModule` (`RNF Seguridad`)**
   - **Acción:** Configurar `Microsoft.AspNetCore.RateLimiting` (`ExternalCatalogPolicy` particionada por `CurrentUser.Id`: máx. 30 req/min código, 10 req/min búsqueda textual) protegiendo los endpoints de consulta externa contra abuso accidental o automatizado.
