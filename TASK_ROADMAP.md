@@ -123,7 +123,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración `AddPantryItemPrivateNotesAndIndexes` y ejecutar `DbMigrator`.
   - **Criterio de cierre:** Migración aplicada limpia en SQL Server y tests EF Core SQLite.
 
-- [ ] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
+- [x] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
   - **Acción:** Extender `CreatePantryItemDto` y `UpdatePantryItemDto` con `PrivateNotes`, y `PantryItemDto` con `PrivateNotes`, `IsExpired`, `IsExpiringSoon` y `List<PantryWarningDto> ActiveWarnings`. En `GetListAsync` y `GetAsync`, cruzar en lote con `AppPantryItemWarnings` (`IsActive == true`) y calcular banderas de vencimiento usando `PantryExpirationManager`. Sincronizar inmediatamente la alerta de vencimiento al ejecutar `CreateAsync`, `UpdateAsync` y `ConsumeAsync`.
   - **Criterio de cierre:** Tests unitarios y de integración en `PantryAppServiceTests.cs` y `EfCorePantryAppServiceTests.cs` comprobando persistencia de nota privada, rechazo `403 Forbidden` desde otro usuario (`BR-003`) y actualización inmediata de `ActiveWarnings`.
 

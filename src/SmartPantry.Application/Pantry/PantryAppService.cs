@@ -17,13 +17,19 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
 {
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
     private readonly IRepository<Product, Guid> _productRepository;
+    private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
+    private readonly PantryExpirationManager _expirationManager;
 
     public PantryAppService(
         IRepository<PantryItem, Guid> pantryItemRepository,
-        IRepository<Product, Guid> productRepository)
+        IRepository<Product, Guid> productRepository,
+        IRepository<PantryItemWarning, Guid> warningRepository,
+        PantryExpirationManager expirationManager)
     {
         _pantryItemRepository = pantryItemRepository;
         _productRepository = productRepository;
+        _warningRepository = warningRepository;
+        _expirationManager = expirationManager;
     }
 
     public async Task<PantryItemDto> GetAsync(Guid id)
@@ -46,25 +52,36 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             .Take(input.MaxResultCount);
 
         var items = await AsyncExecuter.ToListAsync(pagedQuery);
+        if (items.Count == 0)
+        {
+            return new PagedResultDto<PantryItemDto>(totalCount, new List<PantryItemDto>());
+        }
 
         var productIds = items.Select(x => x.ProductId).Distinct().ToList();
         var products = await _productRepository.GetListAsync(x => productIds.Contains(x.Id));
-        var productDict = products.ToDictionary(p => p.Id, p => p.Name);
+        var productDict = products.ToDictionary(p => p.Id);
 
-        var dtos = items.Select(item => new PantryItemDto
+        var itemIds = items.Select(x => x.Id).Distinct().ToList();
+        var activeWarnings = await _warningRepository.GetListAsync(
+            w => itemIds.Contains(w.PantryItemId) && w.IsActive);
+        var warningsDict = activeWarnings
+            .GroupBy(w => w.PantryItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<PantryItemWarning>)g.OrderBy(w => w.CreationTime).ToList());
+
+        var today = _expirationManager.GetArgentinaLocalDate();
+
+        var dtos = items.Select(item =>
         {
-            Id = item.Id,
-            UserId = item.UserId,
-            ProductId = item.ProductId,
-            ProductName = productDict.TryGetValue(item.ProductId, out var name) ? name : string.Empty,
-            Quantity = item.Quantity,
-            Unit = item.Unit,
-            ExpirationDate = item.ExpirationDate,
-            State = item.State,
-            CreationTime = item.CreationTime,
-            CreatorId = item.CreatorId,
-            LastModificationTime = item.LastModificationTime,
-            LastModifierId = item.LastModifierId
+            productDict.TryGetValue(item.ProductId, out var product);
+            warningsDict.TryGetValue(item.Id, out var itemWarnings);
+
+            return BuildPantryItemDto(
+                item,
+                product,
+                itemWarnings ?? Array.Empty<PantryItemWarning>(),
+                today);
         }).ToList();
 
         return new PagedResultDto<PantryItemDto>(totalCount, dtos);
@@ -82,26 +99,14 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             input.ExpirationDate?.Date,
             PantryItemState.Active,
             input.Quantity,
-            input.Unit
+            input.Unit,
+            input.PrivateNotes
         );
 
         await _pantryItemRepository.InsertAsync(item, autoSave: true);
+        await _expirationManager.SyncItemExpirationWarningAsync(item, product.Category, autoSave: true);
 
-        return new PantryItemDto
-        {
-            Id = item.Id,
-            UserId = item.UserId,
-            ProductId = item.ProductId,
-            ProductName = product.Name,
-            Quantity = item.Quantity,
-            Unit = item.Unit,
-            ExpirationDate = item.ExpirationDate,
-            State = item.State,
-            CreationTime = item.CreationTime,
-            CreatorId = item.CreatorId,
-            LastModificationTime = item.LastModificationTime,
-            LastModifierId = item.LastModifierId
-        };
+        return await MapToDtoAsync(item, product);
     }
 
     public async Task<PantryItemDto> UpdateAsync(Guid id, UpdatePantryItemDto input)
@@ -111,10 +116,17 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         item.SetQuantity(input.Quantity);
         item.SetUnit(input.Unit);
         item.SetExpirationDate(input.ExpirationDate?.Date);
+        item.SetPrivateNotes(input.PrivateNotes);
 
         await _pantryItemRepository.UpdateAsync(item, autoSave: true);
 
-        return await MapToDtoAsync(item);
+        var product = await _productRepository.FindAsync(item.ProductId);
+        await _expirationManager.SyncItemExpirationWarningAsync(
+            item,
+            product?.Category ?? ItemCategory.Undefined,
+            autoSave: true);
+
+        return await MapToDtoAsync(item, product);
     }
 
     public async Task<PantryItemDto> ConsumeAsync(Guid id)
@@ -124,7 +136,13 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
 
         await _pantryItemRepository.UpdateAsync(item, autoSave: true);
 
-        return await MapToDtoAsync(item);
+        var product = await _productRepository.FindAsync(item.ProductId);
+        await _expirationManager.SyncItemExpirationWarningAsync(
+            item,
+            product?.Category ?? ItemCategory.Undefined,
+            autoSave: true);
+
+        return await MapToDtoAsync(item, product);
     }
 
     public async Task DeleteAsync(Guid id)
@@ -146,9 +164,33 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         return item;
     }
 
-    private async Task<PantryItemDto> MapToDtoAsync(PantryItem item)
+    private async Task<PantryItemDto> MapToDtoAsync(PantryItem item, Product? preloadedProduct = null)
     {
-        var product = await _productRepository.FindAsync(item.ProductId);
+        var product = preloadedProduct ?? await _productRepository.FindAsync(item.ProductId);
+        var activeWarnings = await _warningRepository.GetListAsync(w => w.PantryItemId == item.Id && w.IsActive);
+        var orderedWarnings = activeWarnings.OrderBy(w => w.CreationTime).ToList();
+        var today = _expirationManager.GetArgentinaLocalDate();
+
+        return BuildPantryItemDto(item, product, orderedWarnings, today);
+    }
+
+    private PantryItemDto BuildPantryItemDto(
+        PantryItem item,
+        Product? product,
+        IReadOnlyList<PantryItemWarning> activeWarnings,
+        DateTime today)
+    {
+        var isExpired = false;
+        var isExpiringSoon = false;
+
+        if (item.State == PantryItemState.Active && item.ExpirationDate.HasValue)
+        {
+            var expDate = item.ExpirationDate.Value.Date;
+            var thresholdDays = _expirationManager.GetThresholdDays(product?.Category ?? ItemCategory.Undefined);
+
+            isExpired = expDate < today;
+            isExpiringSoon = !isExpired && expDate <= today.AddDays(thresholdDays);
+        }
 
         return new PantryItemDto
         {
@@ -160,6 +202,16 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             Unit = item.Unit,
             ExpirationDate = item.ExpirationDate,
             State = item.State,
+            PrivateNotes = item.PrivateNotes,
+            IsExpired = isExpired,
+            IsExpiringSoon = isExpiringSoon,
+            ActiveWarnings = activeWarnings.Select(w => new PantryWarningDto
+            {
+                Id = w.Id,
+                WarningType = w.WarningType,
+                Message = w.Message,
+                CreationTime = w.CreationTime
+            }).ToList(),
             CreationTime = item.CreationTime,
             CreatorId = item.CreatorId,
             LastModificationTime = item.LastModificationTime,
