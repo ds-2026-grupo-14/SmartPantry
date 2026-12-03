@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using SmartPantry.Authors;
 using SmartPantry.Books;
+using SmartPantry.ExternalProductCatalog;
 using SmartPantry.Pantry;
 using SmartPantry.Products;
 using Volo.Abp.BackgroundJobs.EntityFrameworkCore;
@@ -40,6 +41,8 @@ public class SmartPantryDbContext :
     public DbSet<PantryItem> PantryItems { get; set; }
 
     public DbSet<PantryItemWarning> PantryItemWarnings { get; set; }
+
+    public DbSet<ExternalApiCallLog> ExternalApiCallLogs { get; set; }
 
     #region Entities from the modules
 
@@ -151,6 +154,21 @@ public class SmartPantryDbContext :
 
             b.HasIndex(x => new { x.PantryItemId, x.WarningType }).IsUnique();
             b.HasOne<PantryItem>().WithMany().HasForeignKey(x => x.PantryItemId).IsRequired();
+        });
+
+        builder.Entity<ExternalApiCallLog>(b =>
+        {
+            b.ToTable(SmartPantryConsts.DbTablePrefix + "ExternalApiCallLogs", SmartPantryConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.OperationType).IsRequired().HasMaxLength(ExternalApiConsts.MaxOperationTypeLength);
+            b.Property(x => x.OutcomeStatus).IsRequired().HasMaxLength(ExternalApiConsts.MaxOutcomeStatusLength);
+            b.Property(x => x.HttpStatusCode);
+            b.Property(x => x.DurationMs).IsRequired();
+            b.Property(x => x.QueryTermLength).IsRequired();
+
+            b.HasIndex(x => new { x.CreationTime, x.OperationType, x.OutcomeStatus })
+                .IsDescending(true, false, false)
+                .HasDatabaseName("IX_AppExternalApiCallLogs_CreationTime_OperationType_OutcomeStatus");
         });
     }
 }
