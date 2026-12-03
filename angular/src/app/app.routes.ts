@@ -29,6 +29,12 @@ export const APP_ROUTES: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'preferences',
+    loadComponent: () =>
+      import('./preferences/preferences.component').then(c => c.PreferencesComponent),
+    canActivate: [authGuard],
+  },
+  {
     path: 'admin/integration-metrics',
     loadComponent: () =>
       import('./admin/integration-metrics/integration-metrics.component').then(

@@ -25,6 +25,13 @@ function configureRoutes() {
       layout: eLayoutType.application,
     },
     {
+      path: '/preferences',
+      name: '::Menu:Preferences',
+      iconClass: 'fas fa-sliders-h',
+      order: 3,
+      layout: eLayoutType.application,
+    },
+    {
       path: '/admin/integration-metrics',
       name: '::Menu:IntegrationMetrics',
       iconClass: 'fas fa-chart-line',
