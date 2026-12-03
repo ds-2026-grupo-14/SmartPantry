@@ -31,5 +31,13 @@ function configureRoutes() {
       order: 3,
       layout: eLayoutType.application,
     },
+    {
+      path: '/admin/integration-metrics',
+      name: '::Menu:IntegrationMetrics',
+      iconClass: 'fas fa-chart-line',
+      order: 4,
+      layout: eLayoutType.application,
+      requiredPolicy: 'SmartPantry.IntegrationMetrics',
+    },
   ]);
 }

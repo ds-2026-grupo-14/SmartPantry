@@ -1,4 +1,4 @@
-import { authGuard } from '@abp/ng.core';
+import { authGuard, permissionGuard } from '@abp/ng.core';
 import { Routes } from '@angular/router';
 
 export const APP_ROUTES: Routes = [
@@ -33,5 +33,16 @@ export const APP_ROUTES: Routes = [
     loadComponent: () =>
       import('./preferences/preferences.component').then(c => c.PreferencesComponent),
     canActivate: [authGuard],
+  },
+  {
+    path: 'admin/integration-metrics',
+    loadComponent: () =>
+      import('./admin/integration-metrics/integration-metrics.component').then(
+        c => c.IntegrationMetricsComponent,
+      ),
+    canActivate: [authGuard, permissionGuard],
+    data: {
+      requiredPolicy: 'SmartPantry.IntegrationMetrics',
+    },
   },
 ];
