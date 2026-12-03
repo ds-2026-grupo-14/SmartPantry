@@ -150,13 +150,13 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 **Documentos rectores:** `docs/02_data_models_and_schemas.md` (§3.5), `docs/03_business_rules_and_workflows.md` (`BR-005`), `docs/04_api_contracts_and_integrations.md` (§2.5), `docs/05_coding_standards_and_patterns.md` (§5.2), `docs/06_security_and_auth.md` (§2, §4.2).
 
 ### Backlog Secuencial del Bloque 4
-- [ ] **B4-T01 — Agregado `ExternalApiCallLog` y Migración EF Core (`HU-05`, `BR-005`)**
+- [x] **B4-T01 — Agregado `ExternalApiCallLog` y Migración EF Core (`HU-05`, `BR-005`)**
   - **Acción:** Crear `ExternalApiConsts` y la entidad append-only `ExternalApiCallLog` (`OperationType`, `OutcomeStatus`, `HttpStatusCode`, `DurationMs`, `QueryTermLength`). Configurar `AppExternalApiCallLogs` y su índice cubriente `(CreationTime DESC, OperationType, OutcomeStatus)` en `SmartPantryDbContext.cs`, generando la migración `AddExternalApiCallLogs`.
-  - **Criterio de cierre:** Entidad y migración probadas verificando que jamás almacena tokens ni respuestas JSON completas.
+  - **Criterio de cierre:** Entidad y migración probadas verificando que jamás almacena tokens ni respuestas JSON completas. *(Verificado con 28/28 tests de dominio, 5/5 de aplicación, 26/26 de EF Core y migración `20261120215808_AddExternalApiCallLogs` aplicada en SQL Server).*
 
-- [ ] **B4-T02 — Instrumentación Transaccional de `OpenFoodFactsProductCatalogClient` (`BR-005`)**
+- [x] **B4-T02 — Instrumentación Transaccional de `OpenFoodFactsProductCatalogClient` (`BR-005`)**
   - **Acción:** Implementar `IExternalApiCallLogger` utilizando un `UnitOfWork` independiente (`requiresNew: true`) y `Stopwatch` en las llamadas externas para registrar duración, código HTTP y resultado incluso cuando la invocación arroja `RateLimitExceededException` o `ServiceUnavailableException`.
-  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout).
+  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout). *(Verificado con 34/34 tests de dominio y 28/28 de EF Core; pendiente instrumentar `SearchByTextAsync` en B4-T07 al integrarse Bloque 1).*
 
 - [ ] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
   - **Acción:** Registrar el permiso `SmartPantryPermissions.IntegrationMetrics.Default` en `SmartPantryPermissionDefinitionProvider` (asignado por defecto al rol `admin`). Implementar `IntegrationMetricsAppService.GetSummaryAsync` (`GET /api/app/integration-metrics/summary`) calculando totales, tasa de error, excesos de cuota, latencia media/máxima y desglose por `OperationType`.
