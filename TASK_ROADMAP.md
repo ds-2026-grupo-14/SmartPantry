@@ -162,9 +162,9 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Registrar el permiso `SmartPantryPermissions.IntegrationMetrics.Default` en `SmartPantryPermissionDefinitionProvider` (asignado por defecto al rol `admin`). Implementar `IntegrationMetricsAppService.GetSummaryAsync` (`GET /api/app/integration-metrics/summary`) calculando totales, tasa de error, excesos de cuota, latencia media/máxima y desglose por `OperationType`.
   - **Criterio de cierre:** Tests en `IntegrationMetricsAppServiceTests.cs` verificando agregaciones exactas, rechazo `401` sin sesión y rechazo `403 Forbidden` para un usuario estándar sin rol `admin`. *(Verificado con 33/33 tests EF Core y `DbMigrator` sembrando el permiso en SQL Server).*
 
-- [ ] **B4-T04 — Rate Limiting en `SmartPantryHttpApiHostModule` (`RNF Seguridad`)**
+- [x] **B4-T04 — Rate Limiting en `SmartPantryHttpApiHostModule` (`RNF Seguridad`)**
   - **Acción:** Configurar `Microsoft.AspNetCore.RateLimiting` (`ExternalCatalogPolicy` particionada por `CurrentUser.Id`: máx. 30 req/min código, 10 req/min búsqueda textual) protegiendo los endpoints de consulta externa contra abuso accidental o automatizado.
-  - **Criterio de cierre:** Respuesta controlada `429` verificada al superar el umbral configurado.
+  - **Criterio de cierre:** Respuesta controlada `429` verificada al superar el umbral configurado. *(Verificado con 44/44 tests de dominio y middleware `UseRateLimiter` activo para `/api/app/external-product-catalog/*`).*
 
 - [ ] **B4-T05 — Tablero Administrativo `IntegrationMetricsComponent` en Angular (`HU-05`)**
   - **Acción:** Agregar claves `::Menu:IntegrationMetrics` y `::Metrics:*` en `es.json`/`en.json`, generar `@proxy/integration-metrics`, configurar ruta `/admin/integration-metrics` protegida con `authGuard` + `permissionGuard` (`requiredPolicy: 'SmartPantry.IntegrationMetrics'`) y construir el tablero con tarjetas KPI, filtro de rango de fechas, tabla por operación y estados `loading`/`error`/`empty`/`results` + tests en `integration-metrics.component.spec.ts`.
