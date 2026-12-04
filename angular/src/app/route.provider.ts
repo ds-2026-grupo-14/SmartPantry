@@ -31,5 +31,12 @@ function configureRoutes() {
       order: 3,
       layout: eLayoutType.application,
     },
+    {
+      path: '/preferences',
+      name: '::Menu:Preferences',
+      iconClass: 'fas fa-sliders-h',
+      order: 4,
+      layout: eLayoutType.application,
+    },
   ]);
 }
