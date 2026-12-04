@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, Directive, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
 import { FormControl } from '@angular/forms';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
-import { PantryItemDto, PantryItemState, PantryService, UpdatePantryItemDto } from '../proxy/pantry';
+import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
 
 @Pipe({
   name: 'abpLocalization',

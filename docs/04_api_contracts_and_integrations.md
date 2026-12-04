@@ -206,7 +206,7 @@ Persiste de forma idempotente un producto proveniente de Open Food Facts en `App
 
 #### `GET /api/app/dietary-preference/my-preferences`
 Obtiene el perfil alimentario del usuario autenticado (`CurrentUser.GetId()`). Si aún no fue guardado nunca, devuelve valores iniciales por defecto (**RF-03**).
-- **Estado:** Por implementar.
+- **Estado:** Implementado en backend y frontend.
 - **Headers requeridos:** `Authorization: Bearer <token>`
 - **Response `200 OK` (`DietaryPreferenceDto`):**
 ```json
@@ -220,7 +220,8 @@ Obtiene el perfil alimentario del usuario autenticado (`CurrentUser.GetId()`). S
 
 #### `PUT /api/app/dietary-preference/my-preferences`
 Actualiza la lista de términos vigilados y la opción de alertas en pantalla del usuario actual, recalculando las advertencias `"DietaryPreference"` de su despensa (**RF-03, RF-12, BR-010**).
-- **Headers requeridos:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Estado:** Implementado en backend y frontend.
+- **Headers requeridos:** `Authorization: Bearer <token>`, `Content-Type: application/json`, `Accept-Language: es` (o `en`)
 - **Request Body (`UpdateDietaryPreferenceDto`):**
 ```json
 {
@@ -230,7 +231,33 @@ Actualiza la lista de términos vigilados y la opción de alertas en pantalla de
 ```
 - **Response `200 OK` (`DietaryPreferenceDto`):** Retorna los términos normalizados (`["gluten", "lactosa", "mani"]`) sin duplicados.
 - **Errores documentados:**
-  - `400 Bad Request`: Más de 30 términos o algún término con menos de 2 o más de 64 caracteres.
+  - `400 Bad Request`: Más de 30 términos únicos, algún término normalizado fuera de `2..64` caracteres o lista serializada (`;` como separador) superior a `1024` caracteres (`PreferenceConsts.MaxSerializedWatchedTermsLength`). Mensajes de validación localizados según `Accept-Language`.
+  - `401 Unauthorized`: Sin sesión válida.
+
+#### `POST /api/app/dietary-preference/evaluate-product`
+Evalúa de forma determinista la compatibilidad de un producto (a partir de sus textos de ingredientes y alérgenos) contra las preferencias alimentarias configuradas por el usuario autenticado (`CurrentUser.GetId()`), aplicando estrictamente las reglas `BR-001` y `BR-002` (**RF-12**).
+- **Estado:** Implementado en backend.
+- **Headers requeridos:** `Authorization: Bearer <token>`, `Content-Type: application/json`, `Accept-Language: es` (o `en`)
+- **Request Body (`EvaluateProductDietaryDto`):**
+  - `ingredients` (`string?`, opcional, máx. `1024` caracteres — `ProductConsts.MaxIngredientsLength`).
+  - `allergens` (`string?`, opcional, máx. `256` caracteres — `ProductConsts.MaxAllergensLength`).
+```json
+{
+  "ingredients": "Harina de trigo enriquecida, azúcar, pasta de maní tostado.",
+  "allergens": "en:gluten, en:peanuts"
+}
+```
+- **Response `200 OK` (`DietaryEvaluationDto`):**
+```json
+{
+  "verificationStatus": 1,
+  "matchedTerms": ["gluten", "mani"],
+  "informationalMessage": "Advertencia informativa: se detectaron coincidencias con sus preferencias configuradas (gluten, mani). Esta información proviene de Open Food Facts y no constituye diagnóstico médico."
+}
+```
+> **Nota de contrato (`verificationStatus` e i18n):** `0 = Compatible`, `1 = Warning`, `2 = Unverifiable` (cuando falta `ingredients` o `allergens` sin coincidencia positiva, `BR-002`), `3 = NotConfigured` (sin preferencias activas o alertas desactivadas, en cuyo caso `informationalMessage` es `null`). El texto `informationalMessage` se localiza en servidor según el header `Accept-Language` (`es` / `en`).
+- **Errores documentados:**
+  - `400 Bad Request`: `ingredients` supera `1024` caracteres o `allergens` supera `256` caracteres (`[StringLength]` con constantes de `ProductConsts`).
   - `401 Unauthorized`: Sin sesión válida.
 
 ---

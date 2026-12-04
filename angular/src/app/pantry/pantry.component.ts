@@ -11,7 +11,7 @@ import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
 import { catchError, of, switchMap, tap } from 'rxjs';
-import { ListService, LocalizationPipe } from '@abp/ng.core';
+import { ListService, LocalizationPipe, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 import {
   Confirmation,
   ConfirmationService,
@@ -84,7 +84,7 @@ export class PantryComponent {
       .pipe(
         tap(() => this.viewStatus.set('loading')),
         switchMap(query =>
-          this.pantryService.getList(query as any, { skipHandleError: true }).pipe(
+          this.pantryService.getList(query as PagedAndSortedResultRequestDto, { skipHandleError: true }).pipe(
             tap(res => {
               this.pantryItems.set(res.items ?? []);
               this.totalCount.set(res.totalCount ?? 0);
