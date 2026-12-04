@@ -7,7 +7,7 @@ import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent 
 import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
 import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
-import { ProductService } from '../proxy/products';
+import { ItemCategory, ProductService } from '../proxy/products';
 
 @Pipe({
   name: 'abpLocalization',
@@ -55,6 +55,7 @@ describe('PantryComponent (Capa 7)', () => {
   };
   let productServiceMock: {
     getList: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
   };
   let routerMock: {
     navigate: ReturnType<typeof vi.fn>;
@@ -111,6 +112,7 @@ describe('PantryComponent (Capa 7)', () => {
 
     productServiceMock = {
       getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      create: vi.fn(),
     };
 
     routerMock = {
@@ -237,8 +239,8 @@ describe('PantryComponent (Capa 7)', () => {
     expect(compiled.textContent).toContain('::Pantry:State:Consumed');
   });
 
-  // 5. Validation in form: negative quantity or invalid date prevents update call
-  it('should not call update service when form has negative quantity or invalid date', () => {
+  // 5. Validation in form: zero/negative quantity or invalid date prevents update call
+  it('should not call update service when form has zero/negative quantity or invalid date', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
@@ -249,7 +251,15 @@ describe('PantryComponent (Capa 7)', () => {
 
     expect(component.isModalOpen()).toBe(true);
 
-    // Caso A: Cantidad negativa (-2)
+    // Caso A: Cantidad igual a 0
+    component.form().patchValue({ quantity: 0 });
+    expect(component.form().invalid).toBe(true);
+    expect(component.form().get('quantity')?.hasError('min')).toBe(true);
+
+    component.save();
+    expect(pantryServiceMock.update).not.toHaveBeenCalled();
+
+    // Caso B: Cantidad negativa (-2)
     component.form().patchValue({ quantity: -2 });
     expect(component.form().invalid).toBe(true);
     expect(component.form().get('quantity')?.hasError('min')).toBe(true);
@@ -257,7 +267,7 @@ describe('PantryComponent (Capa 7)', () => {
     component.save();
     expect(pantryServiceMock.update).not.toHaveBeenCalled();
 
-    // Caso B: Fecha de calendario inválida
+    // Caso C: Fecha de calendario inválida
     component.form().patchValue({ quantity: 5, expirationDate: '2026-02-31' });
     expect(component.form().invalid).toBe(true);
     expect(component.form().get('expirationDate')?.hasError('invalidDate')).toBe(true);
@@ -361,25 +371,134 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.form().value.unit).toBe('cajas');
   });
 
-  // 10. Mark as consumed updates state and preserves item (Regla de Negocio 6)
-  it('should mark item as consumed and preserve record in list (Regla de Negocio 6)', () => {
+  // 10. Mark as consumed opens date modal, updates state with consumedDate and preserves item (Regla de Negocio 6)
+  it('should mark item as consumed with date and preserve record in list (Regla de Negocio 6)', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
 
+    component.markAsConsumed(sampleItems[0]);
+    expect(component.isConsumeModalOpen()).toBe(true);
+    expect(component.consumeForm().get('consumedDate')?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    component.consumeForm().patchValue({ consumedDate: '2026-12-04' });
+
     const consumedItem: PantryItemDto = {
       ...sampleItems[0],
       state: PantryItemState.Consumed,
+      consumedDate: '2026-12-04T00:00:00Z',
     };
     pantryServiceMock.consume.mockReturnValue(of(consumedItem));
 
-    component.markAsConsumed(sampleItems[0]);
+    component.submitConsume();
 
-    expect(pantryServiceMock.consume).toHaveBeenCalledWith('item-1');
+    expect(pantryServiceMock.consume).toHaveBeenCalledWith(
+      'item-1',
+      { consumedDate: '2026-12-04' },
+      { skipHandleError: true },
+    );
+    expect(component.isConsumeModalOpen()).toBe(false);
     const itemInState = component.pantryItems().find(i => i.id === 'item-1');
     expect(itemInState).toBeDefined();
     expect(itemInState?.state).toBe(PantryItemState.Consumed);
+    expect(itemInState?.consumedDate).toBe('2026-12-04T00:00:00Z');
     expect(component.pantryItems().length).toBe(3);
+  });
+
+  // 10b. Expired item consume confirmation
+  it('should confirm before opening consume modal when item is expired', () => {
+    fixture.detectChanges();
+    const expiredItem: PantryItemDto = {
+      ...sampleItems[0],
+      isExpired: true,
+    };
+    getListSubject.next({ items: [expiredItem], totalCount: 1 });
+    fixture.detectChanges();
+
+    confirmationServiceMock.warn.mockReturnValueOnce(of(Confirmation.Status.reject));
+    component.markAsConsumed(expiredItem);
+
+    expect(confirmationServiceMock.warn).toHaveBeenCalledWith(
+      '::Pantry:ConsumeExpiredWarningMessage',
+      '::Pantry:ConsumeExpiredWarningTitle',
+    );
+    expect(component.isConsumeModalOpen()).toBe(false);
+    expect(pantryServiceMock.consume).not.toHaveBeenCalled();
+
+    confirmationServiceMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    component.markAsConsumed(expiredItem);
+    expect(component.isConsumeModalOpen()).toBe(true);
+  });
+
+  // 10c. Preset unit selector + "Otra"
+  it('should match preset units case-insensitively and require text when "Other" is selected', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    component.edit({ ...sampleItems[0], unit: 'kg' });
+    expect(component.form().get('unitSelection')?.value).toBe('Kg');
+    expect(component.form().valid).toBe(true);
+
+    component.form().patchValue({ unitSelection: component.otherUnitOption, unit: '   ' });
+    expect(component.form().hasError('customUnitRequired')).toBe(true);
+    expect(component.form().invalid).toBe(true);
+
+    component.form().patchValue({ unit: '  paquetes  ' });
+    expect(component.form().valid).toBe(true);
+
+    pantryServiceMock.update.mockReturnValue(of({ ...sampleItems[0], unit: 'paquetes' }));
+    component.save();
+    expect(pantryServiceMock.update).toHaveBeenCalledWith(
+      'item-1',
+      expect.objectContaining({ unit: 'paquetes' }),
+      { skipHandleError: true },
+    );
+  });
+
+  // 10d. Inline new catalog product creation inside Create modal
+  it('should create new catalog product inline with auto-generated barcode and select it', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    component.openCreateModal();
+    expect(component.isCreateModalOpen()).toBe(true);
+
+    component.toggleNewProductPanel();
+    expect(component.isNewProductPanelOpen()).toBe(true);
+
+    component.newProductForm().patchValue({
+      name: 'Alfajor Triple',
+      category: ItemCategory.Snacks,
+      brand: 'Havanna',
+      barcode: '',
+    });
+
+    productServiceMock.create.mockReturnValue(
+      of({
+        id: 'prod-alfajor',
+        name: 'Alfajor Triple',
+        category: ItemCategory.Snacks,
+        brand: 'Havanna',
+        barcode: 'LOCAL-TEST',
+      }),
+    );
+
+    component.submitNewProduct();
+
+    expect(productServiceMock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Alfajor Triple',
+        category: ItemCategory.Snacks,
+        brand: 'Havanna',
+        barcode: expect.stringMatching(/^LOCAL-/),
+      }),
+      { skipHandleError: true },
+    );
+    expect(component.availableProducts().some(p => p.id === 'prod-alfajor')).toBe(true);
+    expect(component.createForm().get('productId')?.value).toBe('prod-alfajor');
+    expect(component.isNewProductPanelOpen()).toBe(false);
   });
 
   // 11. calendarDateValidator logic

@@ -1,4 +1,4 @@
-import type { CreatePantryItemDto, PantryItemDto, UpdatePantryItemDto } from './models';
+import type { ConsumePantryItemDto, CreatePantryItemDto, PantryItemDto, UpdatePantryItemDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -11,11 +11,12 @@ export class PantryService {
   apiName = 'Default';
   
 
-  consume = (id: string, config?: Partial<Rest.Config>) =>
+  consume = (id: string, input: ConsumePantryItemDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PantryItemDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/pantry/${id}/consume`,
+      body: input,
     },
     { apiName: this.apiName,...config });
   

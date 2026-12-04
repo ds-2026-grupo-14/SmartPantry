@@ -1,6 +1,10 @@
 import type { AuditedEntityDto } from '@abp/ng.core';
 import type { PantryItemState } from './pantry-item-state.enum';
 
+export interface ConsumePantryItemDto {
+  consumedDate: string | null;
+}
+
 export interface CreatePantryItemDto {
   productId: string;
   quantity?: number | null;
@@ -16,6 +20,7 @@ export interface PantryItemDto extends AuditedEntityDto<string> {
   quantity?: number | null;
   unit?: string | null;
   expirationDate?: string | null;
+  consumedDate?: string | null;
   state?: PantryItemState;
   privateNotes?: string | null;
   isExpired?: boolean;

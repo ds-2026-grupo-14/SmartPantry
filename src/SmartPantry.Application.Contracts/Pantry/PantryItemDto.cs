@@ -12,6 +12,7 @@ public class PantryItemDto : AuditedEntityDto<Guid>
     public decimal? Quantity { get; set; }
     public string? Unit { get; set; }
     public DateTime? ExpirationDate { get; set; }
+    public DateTime? ConsumedDate { get; set; }
     public PantryItemState State { get; set; }
     public string? PrivateNotes { get; set; }
     public bool IsExpired { get; set; }

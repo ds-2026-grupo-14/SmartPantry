@@ -215,17 +215,30 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
             Unit = "botellas"
         });
 
-        // Act - Marcar como consumido
-        var consumed = await _pantryAppService.ConsumeAsync(created.Id);
+        var consumedDate = new DateTime(2026, 12, 1, 14, 0, 0);
 
-        // Assert - Estado cambiado a Consumed
+        // Act - Marcar como consumido con fecha específica
+        var consumed = await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = consumedDate
+        });
+
+        // Assert - Estado cambiado a Consumed y ConsumedDate persistida (solo fecha)
         consumed.ShouldNotBeNull();
         consumed.State.ShouldBe(PantryItemState.Consumed);
+        consumed.ConsumedDate.ShouldBe(consumedDate.Date);
+
+        var fetched = await _pantryAppService.GetAsync(created.Id);
+        fetched.ConsumedDate.ShouldBe(consumedDate.Date);
+
+        var list = await _pantryAppService.GetListAsync(new PagedAndSortedResultRequestDto { MaxResultCount = 50 });
+        list.Items.Single(x => x.Id == created.Id).ConsumedDate.ShouldBe(consumedDate.Date);
 
         // Assert - Regla de Negocio 6: El ítem NO se elimina de la base de datos
         var entityInDb = await WithUnitOfWorkAsync(async () => await _pantryItemRepository.FindAsync(created.Id));
         entityInDb.ShouldNotBeNull();
         entityInDb.State.ShouldBe(PantryItemState.Consumed);
+        entityInDb.ConsumedDate.ShouldBe(consumedDate.Date);
     }
 
     [Fact]
@@ -254,22 +267,68 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         });
     }
 
-    [Fact]
-    public async Task Should_Not_Allow_Negative_Quantity()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Should_Not_Allow_Zero_Or_Negative_Quantity(decimal invalidQuantity)
     {
         // Arrange
         var product = await GetOrCreateSampleProductAsync();
         var invalidInput = new CreatePantryItemDto
         {
             ProductId = product.Id,
-            Quantity = -5m,
+            Quantity = invalidQuantity,
             Unit = "kg"
         };
 
-        // Act & Assert - Rechazo por validación con AbpValidationException
+        // Act & Assert - Rechazo en CreateAsync
         await Should.ThrowAsync<AbpValidationException>(async () =>
         {
             await _pantryAppService.CreateAsync(invalidInput);
+        });
+
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m,
+            Unit = "kg"
+        });
+
+        // Act & Assert - Rechazo en UpdateAsync
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _pantryAppService.UpdateAsync(created.Id, new UpdatePantryItemDto
+            {
+                Quantity = invalidQuantity,
+                Unit = "kg"
+            });
+        });
+    }
+
+    [Fact]
+    public async Task Should_Reject_Invalid_Or_Missing_ConsumedDate_On_Consume()
+    {
+        var product = await GetOrCreateSampleProductAsync();
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m
+        });
+
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+            {
+                ConsumedDate = null
+            });
+        });
+
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+            {
+                ConsumedDate = new DateTime(1800, 1, 1)
+            });
         });
     }
 
@@ -310,7 +369,10 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
             // 3. ConsumeAsync debe ser denegado (403 Forbidden)
             await Should.ThrowAsync<AbpAuthorizationException>(async () =>
             {
-                await _pantryAppService.ConsumeAsync(itemA.Id);
+                await _pantryAppService.ConsumeAsync(itemA.Id, new ConsumePantryItemDto
+                {
+                    ConsumedDate = DateTime.Today
+                });
             });
 
             // 4. DeleteAsync debe ser denegado (403 Forbidden)
@@ -505,9 +567,14 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         beforeConsume.ActiveWarnings[1].WarningType.ShouldBe("DietaryPreference");
         beforeConsume.ActiveWarnings[0].CreationTime.ShouldBeLessThanOrEqualTo(beforeConsume.ActiveWarnings[1].CreationTime);
 
-        var consumed = await _pantryAppService.ConsumeAsync(created.Id);
+        var consumedDate = today;
+        var consumed = await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = consumedDate
+        });
 
         consumed.State.ShouldBe(PantryItemState.Consumed);
+        consumed.ConsumedDate.ShouldBe(consumedDate.Date);
         consumed.IsExpired.ShouldBeFalse();
         consumed.IsExpiringSoon.ShouldBeFalse();
         consumed.ActiveWarnings.Count.ShouldBe(1);

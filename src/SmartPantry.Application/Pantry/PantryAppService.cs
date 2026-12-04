@@ -129,10 +129,10 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         return await MapToDtoAsync(item, product);
     }
 
-    public async Task<PantryItemDto> ConsumeAsync(Guid id)
+    public async Task<PantryItemDto> ConsumeAsync(Guid id, ConsumePantryItemDto input)
     {
         var item = await GetOwnedItemAsync(id);
-        item.Consume();
+        item.Consume(input.ConsumedDate?.Date);
 
         await _pantryItemRepository.UpdateAsync(item, autoSave: true);
 
@@ -201,6 +201,7 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             Quantity = item.Quantity,
             Unit = item.Unit,
             ExpirationDate = item.ExpirationDate,
+            ConsumedDate = item.ConsumedDate,
             State = item.State,
             PrivateNotes = item.PrivateNotes,
             IsExpired = isExpired,

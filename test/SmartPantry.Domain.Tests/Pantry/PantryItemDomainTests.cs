@@ -46,8 +46,12 @@ public class PantryItemDomainTests
         item.ExpirationDate.ShouldBeNull();
     }
 
-    [Fact]
-    public void Should_Reject_Negative_Quantity()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-0.01)]
+    [InlineData(-1)]
+    [InlineData(0.005)]
+    public void Should_Reject_Zero_Or_NonPositive_Quantity(decimal invalidQuantity)
     {
         var ex = Should.Throw<BusinessException>(() =>
         {
@@ -55,11 +59,31 @@ public class PantryItemDomainTests
                 Guid.NewGuid(),
                 _userId,
                 _productId,
-                quantity: -1m
+                quantity: invalidQuantity
             );
         });
 
-        ex.Code.ShouldBe("SmartPantry:PantryItem:NegativeQuantity");
+        ex.Code.ShouldBe("SmartPantry:PantryItem:InvalidQuantity");
+
+        var item = new PantryItem(Guid.NewGuid(), _userId, _productId);
+        var setterEx = Should.Throw<BusinessException>(() => item.SetQuantity(invalidQuantity));
+        setterEx.Code.ShouldBe("SmartPantry:PantryItem:InvalidQuantity");
+    }
+
+    [Fact]
+    public void Should_Allow_Minimum_Positive_Quantity()
+    {
+        var item = new PantryItem(
+            Guid.NewGuid(),
+            _userId,
+            _productId,
+            quantity: PantryConsts.MinPositiveQuantityDecimal
+        );
+
+        item.Quantity.ShouldBe(0.01m);
+
+        item.SetQuantity(0.01m);
+        item.Quantity.ShouldBe(0.01m);
     }
 
     [Fact]
@@ -99,19 +123,37 @@ public class PantryItemDomainTests
     }
 
     [Fact]
-    public void Should_Transition_States_Correctly()
+    public void Should_Transition_States_And_ConsumedDate_Correctly()
     {
         var item = new PantryItem(Guid.NewGuid(), _userId, _productId);
         item.State.ShouldBe(PantryItemState.Active);
+        item.ConsumedDate.ShouldBeNull();
 
-        item.Consume();
+        var consumedDateWithTime = new DateTime(2026, 12, 4, 15, 30, 0);
+        item.Consume(consumedDateWithTime);
         item.State.ShouldBe(PantryItemState.Consumed);
+        item.ConsumedDate.ShouldBe(new DateTime(2026, 12, 4));
 
         item.Discard();
         item.State.ShouldBe(PantryItemState.Discarded);
+        item.ConsumedDate.ShouldBeNull();
 
+        item.Consume(new DateTime(2026, 12, 3));
         item.SetActive();
         item.State.ShouldBe(PantryItemState.Active);
+        item.ConsumedDate.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(1899)]
+    [InlineData(2101)]
+    public void Should_Reject_Out_Of_Range_ConsumedDate(int invalidYear)
+    {
+        var item = new PantryItem(Guid.NewGuid(), _userId, _productId);
+        var invalidDate = new DateTime(invalidYear, 6, 15);
+
+        var ex = Should.Throw<BusinessException>(() => item.Consume(invalidDate));
+        ex.Code.ShouldBe("SmartPantry:PantryItem:InvalidConsumedDate");
     }
 
     [Fact]

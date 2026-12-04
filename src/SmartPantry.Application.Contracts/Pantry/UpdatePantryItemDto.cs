@@ -6,7 +6,7 @@ namespace SmartPantry.Pantry;
 
 public class UpdatePantryItemDto : IValidatableObject
 {
-    [Range(0, double.MaxValue)]
+    [Range(PantryConsts.MinPositiveQuantity, double.MaxValue)]
     public decimal? Quantity { get; set; }
 
     [StringLength(PantryConsts.MaxUnitLength)]
@@ -19,7 +19,7 @@ public class UpdatePantryItemDto : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (ExpirationDate.HasValue && (ExpirationDate.Value.Year < 1900 || ExpirationDate.Value.Year > 2100))
+        if (ExpirationDate.HasValue && (ExpirationDate.Value.Year < PantryConsts.MinCalendarYear || ExpirationDate.Value.Year > PantryConsts.MaxCalendarYear))
         {
             yield return new ValidationResult("La fecha de vencimiento debe ser una fecha válida del calendario.", new[] { nameof(ExpirationDate) });
         }

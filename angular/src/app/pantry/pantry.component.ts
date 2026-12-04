@@ -20,6 +20,7 @@ import {
   ModalComponent,
 } from '@abp/ng.theme.shared';
 import {
+  ConsumePantryItemDto,
   CreatePantryItemDto,
   PantryItemDto,
   PantryItemState,
@@ -27,13 +28,14 @@ import {
   PantryWarningDto,
   UpdatePantryItemDto,
 } from '../proxy/pantry';
-import { ProductDto, ProductService } from '../proxy/products';
+import { CreateProductDto, ItemCategory, ProductDto, ProductService } from '../proxy/products';
 
 export type PantryViewStatus = 'loading' | 'error' | 'empty' | 'results';
 
 interface CreatePantryFormValue {
   productId: string | null;
   quantity: number | string | null;
+  unitSelection: string | null;
   unit: string | null;
   expirationDate: string | null;
   privateNotes: string | null;
@@ -41,17 +43,34 @@ interface CreatePantryFormValue {
 
 interface EditPantryFormValue {
   quantity: number | string | null;
+  unitSelection: string | null;
   unit: string | null;
   expirationDate: string | null;
   privateNotes: string | null;
 }
 
+interface ConsumePantryFormValue {
+  consumedDate: string | null;
+}
+
+interface NewProductFormValue {
+  name: string | null;
+  category: ItemCategory | string | null;
+  brand: string | null;
+  barcode: string | null;
+}
+
 const MAX_UNIT_LENGTH = 32;
 const MAX_PRIVATE_NOTES_LENGTH = 500;
 const MAX_PRODUCTS_RESULT_COUNT = 1000;
+const MAX_PRODUCT_NAME_LENGTH = 128;
+const MAX_PRODUCT_BRAND_LENGTH = 64;
+const MAX_PRODUCT_BARCODE_LENGTH = 32;
+const MIN_POSITIVE_QUANTITY = 0.01;
 const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
 const EXPIRATION_WARNING_TYPE = 'Expiration';
+const OTHER_UNIT_OPTION = '__OTHER__';
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
 
@@ -70,6 +89,25 @@ export function calendarDateValidator(control: AbstractControl): ValidationError
   const isReal =
     date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
   return isReal && year >= MIN_YEAR && year <= MAX_YEAR ? null : { invalidDate: true };
+}
+
+/** Valida que una cadena no esté compuesta únicamente por espacios si tiene contenido. */
+export function nonWhitespaceValidator(control: AbstractControl): ValidationErrors | null {
+  const value = control.value as string | null;
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  return value.trim().length > 0 ? null : { whitespace: true };
+}
+
+/** Valida que cuando se elige la opción "Otra" unidad, se especifique texto no vacío. */
+export function customUnitGroupValidator(group: AbstractControl): ValidationErrors | null {
+  const selection = group.get('unitSelection')?.value as string | null;
+  const customUnit = group.get('unit')?.value as string | null;
+  if (selection === OTHER_UNIT_OPTION && !customUnit?.trim()) {
+    return { customUnitRequired: true };
+  }
+  return null;
 }
 
 @Component({
@@ -100,6 +138,32 @@ export class PantryComponent {
   readonly PantryItemState = PantryItemState;
   readonly maxUnitLength = MAX_UNIT_LENGTH;
   readonly maxPrivateNotesLength = MAX_PRIVATE_NOTES_LENGTH;
+  readonly maxProductNameLength = MAX_PRODUCT_NAME_LENGTH;
+  readonly maxProductBrandLength = MAX_PRODUCT_BRAND_LENGTH;
+  readonly maxProductBarcodeLength = MAX_PRODUCT_BARCODE_LENGTH;
+  readonly minPositiveQuantity = MIN_POSITIVE_QUANTITY;
+  readonly otherUnitOption = OTHER_UNIT_OPTION;
+  readonly presetUnits: ReadonlyArray<{ value: string; labelKey: string }> = [
+    { value: 'Kg', labelKey: '::Pantry:Unit:Kg' },
+    { value: 'g', labelKey: '::Pantry:Unit:G' },
+    { value: 'l', labelKey: '::Pantry:Unit:L' },
+    { value: 'ml', labelKey: '::Pantry:Unit:Ml' },
+    { value: 'unidades', labelKey: '::Pantry:Unit:Units' },
+  ];
+  readonly categoryOptions: ReadonlyArray<{ value: ItemCategory; labelKey: string }> = [
+    { value: ItemCategory.Dairy, labelKey: '::Pantry:Category:Dairy' },
+    { value: ItemCategory.Bakery, labelKey: '::Pantry:Category:Bakery' },
+    { value: ItemCategory.Beverages, labelKey: '::Pantry:Category:Beverages' },
+    { value: ItemCategory.CannedGoods, labelKey: '::Pantry:Category:CannedGoods' },
+    { value: ItemCategory.DryGoods, labelKey: '::Pantry:Category:DryGoods' },
+    { value: ItemCategory.FruitsAndVegetables, labelKey: '::Pantry:Category:FruitsAndVegetables' },
+    { value: ItemCategory.MeatAndFish, labelKey: '::Pantry:Category:MeatAndFish' },
+    { value: ItemCategory.Snacks, labelKey: '::Pantry:Category:Snacks' },
+    { value: ItemCategory.Condiments, labelKey: '::Pantry:Category:Condiments' },
+    { value: ItemCategory.Frozen, labelKey: '::Pantry:Category:Frozen' },
+    { value: ItemCategory.Cleaning, labelKey: '::Pantry:Category:Cleaning' },
+    { value: ItemCategory.Other, labelKey: '::Pantry:Category:Other' },
+  ];
 
   viewStatus = signal<PantryViewStatus>('loading');
   pantryItems = signal<PantryItemDto[]>([]);
@@ -117,6 +181,17 @@ export class PantryComponent {
   isCreateModalOpen = signal(false);
   isCreating = signal(false);
   createServerError = signal<string | null>(null);
+
+  isNewProductPanelOpen = signal(false);
+  isCreatingProduct = signal(false);
+  newProductServerError = signal<string | null>(null);
+  newProductForm = signal<FormGroup>(this.buildNewProductForm());
+
+  consumingItem = signal<PantryItemDto | undefined>(undefined);
+  consumeForm = signal<FormGroup>(this.buildConsumeForm());
+  isConsumeModalOpen = signal(false);
+  isConsuming = signal(false);
+  consumeServerError = signal<string | null>(null);
 
   private productsLoadSub?: Subscription;
   private pendingPreselectProductId: string | null = null;
@@ -181,6 +256,10 @@ export class PantryComponent {
 
   isActive(item: PantryItemDto): boolean {
     return item.state === PantryItemState.Active;
+  }
+
+  isConsumed(item: PantryItemDto): boolean {
+    return item.state === PantryItemState.Consumed;
   }
 
   isItemExpired(item: PantryItemDto): boolean {
@@ -275,6 +354,9 @@ export class PantryComponent {
   openCreateModal(preselectProductId?: string): void {
     this.pendingPreselectProductId = preselectProductId?.trim() || null;
     this.createServerError.set(null);
+    this.isNewProductPanelOpen.set(false);
+    this.newProductServerError.set(null);
+    this.newProductForm.set(this.buildNewProductForm());
     this.createForm.set(this.buildCreateForm());
     this.isCreateModalOpen.set(true);
     this.loadProducts();
@@ -285,7 +367,76 @@ export class PantryComponent {
     if (!visible) {
       this.productsLoadSub?.unsubscribe();
       this.pendingPreselectProductId = null;
+      this.isNewProductPanelOpen.set(false);
+      this.newProductServerError.set(null);
     }
+  }
+
+  toggleNewProductPanel(): void {
+    const next = !this.isNewProductPanelOpen();
+    this.isNewProductPanelOpen.set(next);
+    this.newProductServerError.set(null);
+    if (next) {
+      this.newProductForm.set(this.buildNewProductForm());
+    }
+  }
+
+  generateInternalBarcode(): void {
+    this.newProductForm().get('barcode')?.setValue(this.buildLocalBarcode());
+  }
+
+  submitNewProduct(): void {
+    const form = this.newProductForm();
+    if (form.invalid || this.isCreatingProduct()) {
+      form.markAllAsTouched();
+      return;
+    }
+
+    const raw = form.getRawValue() as NewProductFormValue;
+    const trimmedBarcode = raw.barcode?.trim();
+    const dto: CreateProductDto = {
+      name: (raw.name ?? '').trim(),
+      category: Number(raw.category) as ItemCategory,
+      brand: raw.brand?.trim() ? raw.brand.trim() : null,
+      barcode: trimmedBarcode || this.buildLocalBarcode(),
+    };
+
+    this.isCreatingProduct.set(true);
+    this.newProductServerError.set(null);
+    this.productService.create(dto, { skipHandleError: true }).subscribe({
+      next: created => {
+        this.isCreatingProduct.set(false);
+        this.availableProducts.update(items => {
+          const filtered = items.filter(p => p.id !== created.id);
+          return [...filtered, created].sort((a, b) =>
+            (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' }),
+          );
+        });
+        this.productsStatus.set('results');
+        const productControl = this.createForm().get('productId');
+        productControl?.enable({ emitEvent: false });
+        if (created.id) {
+          productControl?.setValue(created.id);
+          productControl?.markAsTouched();
+        }
+        this.isNewProductPanelOpen.set(false);
+      },
+      error: () => {
+        this.isCreatingProduct.set(false);
+        this.newProductServerError.set('::Pantry:NewProduct:SaveError');
+      },
+    });
+  }
+
+  onUnitSelectionChange(formGroup: FormGroup): void {
+    const selection = formGroup.get('unitSelection')?.value as string | null;
+    if (selection !== OTHER_UNIT_OPTION) {
+      formGroup.get('unit')?.setValue('', { emitEvent: false });
+    }
+  }
+
+  isOtherUnitSelected(formGroup: FormGroup): boolean {
+    return formGroup.get('unitSelection')?.value === OTHER_UNIT_OPTION;
   }
 
   loadProducts(): void {
@@ -345,7 +496,7 @@ export class PantryComponent {
     const input: CreatePantryItemDto = {
       productId: (raw.productId ?? '').trim(),
       quantity: this.hasValue(raw.quantity) ? Number(raw.quantity) : null,
-      unit: raw.unit?.trim() ? raw.unit.trim() : null,
+      unit: this.extractUnitValue(raw.unitSelection, raw.unit),
       expirationDate: raw.expirationDate || null,
       privateNotes: raw.privateNotes?.trim() ? raw.privateNotes.trim() : null,
     };
@@ -371,28 +522,100 @@ export class PantryComponent {
   }
 
   private buildCreateForm(): FormGroup {
+    return this.fb.group(
+      {
+        productId: [{ value: '', disabled: true }, [Validators.required]],
+        quantity: [null, [Validators.min(MIN_POSITIVE_QUANTITY)]],
+        unitSelection: [''],
+        unit: ['', [Validators.maxLength(MAX_UNIT_LENGTH)]],
+        expirationDate: [null, [calendarDateValidator]],
+        privateNotes: ['', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
+      },
+      { validators: customUnitGroupValidator },
+    );
+  }
+
+  private buildNewProductForm(): FormGroup {
     return this.fb.group({
-      productId: [{ value: '', disabled: true }, [Validators.required]],
-      quantity: [null, [Validators.min(0)]],
-      unit: ['', [Validators.maxLength(MAX_UNIT_LENGTH)]],
-      expirationDate: [null, [calendarDateValidator]],
-      privateNotes: ['', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
+      name: [
+        '',
+        [Validators.required, nonWhitespaceValidator, Validators.maxLength(MAX_PRODUCT_NAME_LENGTH)],
+      ],
+      category: [null as ItemCategory | null, [Validators.required]],
+      brand: ['', [Validators.maxLength(MAX_PRODUCT_BRAND_LENGTH)]],
+      barcode: ['', [Validators.maxLength(MAX_PRODUCT_BARCODE_LENGTH)]],
     });
+  }
+
+  private buildConsumeForm(): FormGroup {
+    return this.fb.group({
+      consumedDate: [this.todayLocalIso(), [Validators.required, calendarDateValidator]],
+    });
+  }
+
+  private todayLocalIso(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private buildLocalBarcode(): string {
+    const timestampPart = Date.now().toString(36).toUpperCase();
+    const randomPart = Math.random().toString(36).substring(2, 6).toUpperCase();
+    return `LOCAL-${timestampPart}-${randomPart}`.slice(0, MAX_PRODUCT_BARCODE_LENGTH);
+  }
+
+  private resolveUnitFormState(unitValue: string | null | undefined): {
+    unitSelection: string;
+    unit: string;
+  } {
+    const trimmed = unitValue?.trim() ?? '';
+    if (!trimmed) {
+      return { unitSelection: '', unit: '' };
+    }
+    const matched = this.presetUnits.find(
+      preset => preset.value.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (matched) {
+      return { unitSelection: matched.value, unit: '' };
+    }
+    return { unitSelection: OTHER_UNIT_OPTION, unit: trimmed };
+  }
+
+  private extractUnitValue(
+    unitSelection: string | null,
+    customUnit: string | null,
+  ): string | null {
+    if (!unitSelection) {
+      return null;
+    }
+    if (unitSelection === OTHER_UNIT_OPTION) {
+      const trimmed = customUnit?.trim();
+      return trimmed ? trimmed : null;
+    }
+    return unitSelection;
   }
 
   edit(item: PantryItemDto) {
     this.selectedItem.set(item);
     this.serverError.set(null);
+    const resolvedUnit = this.resolveUnitFormState(item.unit);
     this.form.set(
-      this.fb.group({
-        quantity: [item.quantity ?? null, [Validators.min(0)]],
-        unit: [item.unit ?? '', [Validators.maxLength(MAX_UNIT_LENGTH)]],
-        expirationDate: [
-          item.expirationDate ? item.expirationDate.substring(0, 10) : null,
-          [calendarDateValidator],
-        ],
-        privateNotes: [item.privateNotes ?? '', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
-      }),
+      this.fb.group(
+        {
+          quantity: [item.quantity ?? null, [Validators.min(MIN_POSITIVE_QUANTITY)]],
+          unitSelection: [resolvedUnit.unitSelection],
+          unit: [resolvedUnit.unit, [Validators.maxLength(MAX_UNIT_LENGTH)]],
+          expirationDate: [
+            item.expirationDate ? item.expirationDate.substring(0, 10) : null,
+            [calendarDateValidator],
+          ],
+          privateNotes: [item.privateNotes ?? '', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
+        },
+        { validators: customUnitGroupValidator },
+      ),
     );
     this.isModalOpen.set(true);
   }
@@ -408,7 +631,7 @@ export class PantryComponent {
     const raw = form.getRawValue() as EditPantryFormValue;
     const input: UpdatePantryItemDto = {
       quantity: this.hasValue(raw.quantity) ? Number(raw.quantity) : null,
-      unit: raw.unit?.trim() ? raw.unit.trim() : null,
+      unit: this.extractUnitValue(raw.unitSelection, raw.unit),
       expirationDate: raw.expirationDate || null,
       privateNotes: raw.privateNotes?.trim() ? raw.privateNotes.trim() : null,
     };
@@ -429,13 +652,56 @@ export class PantryComponent {
     });
   }
 
-  markAsConsumed(item: PantryItemDto) {
+  markAsConsumed(item: PantryItemDto): void {
     if (!item.id) {
       return;
     }
-    this.pantryService.consume(item.id).subscribe(updated => {
-      // El registro se conserva como historial (Regla de Negocio 6); solo cambia su estado.
-      this.pantryItems.update(items => items.map(i => (i.id === updated.id ? updated : i)));
+    if (this.isItemExpired(item)) {
+      this.confirmation
+        .warn('::Pantry:ConsumeExpiredWarningMessage', '::Pantry:ConsumeExpiredWarningTitle')
+        .subscribe(status => {
+          if (status === Confirmation.Status.confirm) {
+            this.openConsumeModal(item);
+          }
+        });
+      return;
+    }
+    this.openConsumeModal(item);
+  }
+
+  openConsumeModal(item: PantryItemDto): void {
+    this.consumingItem.set(item);
+    this.consumeServerError.set(null);
+    this.consumeForm.set(this.buildConsumeForm());
+    this.isConsumeModalOpen.set(true);
+  }
+
+  submitConsume(): void {
+    const form = this.consumeForm();
+    const item = this.consumingItem();
+    if (!item?.id || form.invalid || this.isConsuming()) {
+      form.markAllAsTouched();
+      return;
+    }
+
+    const raw = form.getRawValue() as ConsumePantryFormValue;
+    const input: ConsumePantryItemDto = {
+      consumedDate: raw.consumedDate || null,
+    };
+
+    this.isConsuming.set(true);
+    this.consumeServerError.set(null);
+    this.pantryService.consume(item.id, input, { skipHandleError: true }).subscribe({
+      next: updated => {
+        // El registro se conserva como historial (Regla de Negocio 6); solo cambia su estado.
+        this.pantryItems.update(items => items.map(i => (i.id === updated.id ? updated : i)));
+        this.isConsuming.set(false);
+        this.isConsumeModalOpen.set(false);
+      },
+      error: () => {
+        this.isConsuming.set(false);
+        this.consumeServerError.set('::Pantry:SaveError');
+      },
     });
   }
 
