@@ -17,23 +17,26 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
     private readonly IGuidGenerator _guidGenerator;
     private readonly IdentityUserManager _userManager;
+    private readonly PantryExpirationManager _expirationManager;
 
     public PantryDataSeedContributor(
         IRepository<Product, Guid> productRepository,
         IRepository<PantryItem, Guid> pantryItemRepository,
         IGuidGenerator guidGenerator,
-        IdentityUserManager userManager)
+        IdentityUserManager userManager,
+        PantryExpirationManager expirationManager)
     {
         _productRepository = productRepository;
         _pantryItemRepository = pantryItemRepository;
         _guidGenerator = guidGenerator;
         _userManager = userManager;
+        _expirationManager = expirationManager;
     }
 
     public async Task SeedAsync(DataSeedContext context)
     {
         var product = await GetOrCreateSampleProductAsync("7791234567890", "Leche Entera Clásica", ItemCategory.Dairy, "La Serenísima", "1 L");
-        var today = DateTime.Today;
+        var today = _expirationManager.GetArgentinaLocalDate();
 
         // 1. Sembrado para DefaultUserId (compatibilidad histórica)
         if (await _pantryItemRepository.GetCountAsync() == 0)
@@ -99,8 +102,8 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
         var adminUser = await _userManager.FindByNameAsync("admin");
         if (adminUser != null)
         {
-            var adminItemExists = await _pantryItemRepository.FindAsync(x => x.UserId == adminUser.Id);
-            if (adminItemExists == null)
+            var adminItemExists = await _pantryItemRepository.AnyAsync(x => x.UserId == adminUser.Id);
+            if (!adminItemExists)
             {
                 var arroz = await GetOrCreateSampleProductAsync("7799999000001", "Arroz Integral", ItemCategory.DryGoods, "Gallo", "1 kg");
                 var yogur = await GetOrCreateSampleProductAsync("7799999000002", "Yogur Frutilla", ItemCategory.Dairy, "Yogs", "200 g");

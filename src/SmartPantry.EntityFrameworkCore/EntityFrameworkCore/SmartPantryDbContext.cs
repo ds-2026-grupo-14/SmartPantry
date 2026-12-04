@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
-using SmartPantry.Authors;
-using SmartPantry.Books;
 using SmartPantry.Pantry;
 using SmartPantry.Preferences;
 using SmartPantry.Products;
@@ -31,10 +29,6 @@ public class SmartPantryDbContext :
     IIdentityDbContext
 {
     /* Add DbSet properties for your Aggregate Roots / Entities here. */
-
-    public DbSet<Author> Authors { get; set; }
-
-    public DbSet<Book> Books { get; set; }
 
     public DbSet<Product> Products { get; set; }
 
@@ -95,24 +89,6 @@ public class SmartPantryDbContext :
         builder.ConfigureTenantManagement();
         builder.ConfigureBlobStoring();
 
-        builder.Entity<Author>(b =>
-        {
-            b.ToTable(SmartPantryConsts.DbTablePrefix + "Authors",
-                SmartPantryConsts.DbSchema);
-            b.ConfigureByConvention(); //auto configure for the base class props
-            b.Property(x => x.Name).IsRequired().HasMaxLength(AuthorConsts.MaxNameLength);
-            b.Property(x => x.ShortBio).HasMaxLength(AuthorConsts.MaxShortBioLength);
-        });
-
-        builder.Entity<Book>(b =>
-        {
-            b.ToTable(SmartPantryConsts.DbTablePrefix + "Books",
-                SmartPantryConsts.DbSchema);
-            b.ConfigureByConvention(); //auto configure for the base class props
-            b.Property(x => x.Name).IsRequired().HasMaxLength(128);
-            b.HasOne<Author>().WithMany().HasForeignKey(x => x.AuthorId).IsRequired();
-        });
-
         builder.Entity<Product>(b =>
         {
             b.ToTable(SmartPantryConsts.DbTablePrefix + "Products",
@@ -125,6 +101,10 @@ public class SmartPantryDbContext :
             b.Property(x => x.Quantity).HasMaxLength(ProductConsts.MaxQuantityLength);
             b.Property(x => x.Ingredients).HasMaxLength(ProductConsts.MaxIngredientsLength);
             b.Property(x => x.Allergens).HasMaxLength(ProductConsts.MaxAllergensLength);
+            b.Property(x => x.ExternalCategories).HasMaxLength(ProductConsts.MaxExternalCategoriesLength);
+            b.Property(x => x.ImageUrl).HasMaxLength(ProductConsts.MaxImageUrlLength);
+            b.Property(x => x.NutriScore).HasMaxLength(ProductConsts.MaxNutriScoreLength);
+            b.Property(x => x.NovaGroup);
 
             b.HasIndex(x => x.Barcode).IsUnique();
         });
@@ -139,6 +119,12 @@ public class SmartPantryDbContext :
             b.Property(x => x.ExpirationDate);
             b.Property(x => x.Quantity).HasColumnType("decimal(18,2)");
             b.Property(x => x.Unit).HasMaxLength(PantryConsts.MaxUnitLength);
+            b.Property(x => x.PrivateNotes).HasMaxLength(PantryConsts.MaxPrivateNotesLength);
+
+            b.HasIndex(x => new { x.UserId, x.CreationTime })
+                .HasDatabaseName("IX_AppPantryItems_UserId_CreationTime");
+            b.HasIndex(x => new { x.State, x.ExpirationDate })
+                .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
 
             b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).IsRequired();
         });

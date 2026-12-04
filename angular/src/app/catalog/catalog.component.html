@@ -1,0 +1,306 @@
+<section class="catalog-page d-flex flex-column gap-3">
+  <!-- Encabezado principal -->
+  <div class="card shadow-sm border-0">
+    <div class="card-body">
+      <h1 class="h3 fw-bold mb-2">
+        {{ '::Catalog:Title' | abpLocalization }}
+      </h1>
+      <p class="text-muted mb-0">
+        {{ '::Catalog:Subtitle' | abpLocalization }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Aviso ético obligatorio (BR-001) -->
+  <app-medical-disclaimer />
+
+  <!-- Tarjeta de búsqueda dual -->
+  <div class="card shadow-sm border-0">
+    <div class="card-header bg-transparent pt-3 pb-0">
+      <ul class="nav nav-tabs card-header-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            role="tab"
+            [class.active]="searchMode() === 'barcode'"
+            [attr.aria-selected]="searchMode() === 'barcode'"
+            (click)="selectMode('barcode')"
+          >
+            <i class="fa-solid fa-barcode me-2" aria-hidden="true"></i>{{ '::Catalog:TabBarcode' | abpLocalization }}
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            role="tab"
+            [class.active]="searchMode() === 'text'"
+            [attr.aria-selected]="searchMode() === 'text'"
+            (click)="selectMode('text')"
+          >
+            <i class="fa-solid fa-magnifying-glass me-2" aria-hidden="true"></i>{{ '::Catalog:TabTextSearch' | abpLocalization }}
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card-body">
+      @if (searchMode() === 'barcode') {
+        <form [formGroup]="barcodeForm" (ngSubmit)="searchByBarcode()" novalidate>
+          <label for="catalog-barcode-input" class="visually-hidden">
+            {{ '::Catalog:TabBarcode' | abpLocalization }}
+          </label>
+          <div class="input-group">
+            <input
+              id="catalog-barcode-input"
+              type="text"
+              inputmode="numeric"
+              class="form-control"
+              formControlName="barcode"
+              [placeholder]="'::Catalog:BarcodePlaceholder' | abpLocalization"
+              [class.is-invalid]="
+                barcodeForm.controls.barcode.invalid &&
+                (barcodeForm.controls.barcode.touched || barcodeForm.controls.barcode.dirty)
+              "
+            />
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="viewStatus() === 'loading'"
+            >
+              <i class="fa-solid fa-search me-1" aria-hidden="true"></i>{{ '::Catalog:SearchButton' | abpLocalization }}
+            </button>
+          </div>
+          @if (
+            barcodeForm.controls.barcode.hasError('required') &&
+            (barcodeForm.controls.barcode.touched || barcodeForm.controls.barcode.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:BarcodeRequired' | abpLocalization }}
+            </div>
+          } @else if (
+            barcodeForm.controls.barcode.hasError('barcodeFormat') &&
+            (barcodeForm.controls.barcode.touched || barcodeForm.controls.barcode.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:BarcodeFormat' | abpLocalization }}
+            </div>
+          }
+        </form>
+      } @else {
+        <form [formGroup]="textForm" (ngSubmit)="searchByText()" novalidate>
+          <label for="catalog-text-input" class="visually-hidden">
+            {{ '::Catalog:TabTextSearch' | abpLocalization }}
+          </label>
+          <div class="input-group">
+            <input
+              id="catalog-text-input"
+              type="text"
+              class="form-control"
+              formControlName="query"
+              [placeholder]="'::Catalog:TextSearchPlaceholder' | abpLocalization"
+              [class.is-invalid]="
+                textForm.controls.query.invalid &&
+                (textForm.controls.query.touched || textForm.controls.query.dirty)
+              "
+            />
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="viewStatus() === 'loading'"
+            >
+              <i class="fa-solid fa-search me-1" aria-hidden="true"></i>{{ '::Catalog:SearchButton' | abpLocalization }}
+            </button>
+          </div>
+          @if (
+            textForm.controls.query.hasError('required') &&
+            (textForm.controls.query.touched || textForm.controls.query.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:QueryRequired' | abpLocalization }}
+            </div>
+          } @else if (
+            textForm.controls.query.hasError('minlength') &&
+            (textForm.controls.query.touched || textForm.controls.query.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:QueryMinLength' | abpLocalization }}
+            </div>
+          } @else if (
+            textForm.controls.query.hasError('maxlength') &&
+            (textForm.controls.query.touched || textForm.controls.query.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:QueryMaxLength' | abpLocalization }}
+            </div>
+          }
+        </form>
+      }
+    </div>
+  </div>
+
+  <!-- Área de resultados y estados -->
+  @switch (viewStatus()) {
+    @case ('loading') {
+      <div class="card shadow-sm border-0">
+        <div class="card-body text-center py-5" role="status" aria-live="polite">
+          <div class="spinner-border spinner-border-sm me-2 text-primary" aria-hidden="true"></div>
+          <span>{{ '::Catalog:Loading' | abpLocalization }}</span>
+        </div>
+      </div>
+    }
+
+    @case ('error') {
+      <div
+        class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0"
+        role="alert"
+      >
+        <span>{{ errorMessageKey() | abpLocalization }}</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" (click)="retry()">
+          <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>{{ '::Catalog:Retry' | abpLocalization }}
+        </button>
+      </div>
+    }
+
+    @case ('empty') {
+      <div class="alert alert-info mb-0" role="status">
+        {{ emptyMessageKey() | abpLocalization }}
+      </div>
+    }
+
+    @case ('results') {
+      <div class="row g-3">
+        @for (product of products(); track product.barcode || $index) {
+          <div
+            [class]="searchMode() === 'barcode' ? 'col-12 col-lg-8' : 'col-12 col-md-6 col-xl-4'"
+          >
+            <article class="card h-100 shadow-sm border-0 catalog-product-card">
+              <div class="catalog-card-image-box p-3 border-bottom bg-light-subtle">
+                @if (shouldShowCardImage(product, $index)) {
+                  <img
+                    [src]="product.imageUrl"
+                    [alt]="product.name || ('::Catalog:Title' | abpLocalization)"
+                    class="catalog-card-image"
+                    (error)="onCardImageError(product, $index)"
+                  />
+                } @else {
+                  <div class="text-muted text-center d-flex flex-column align-items-center gap-1">
+                    <i class="fa-regular fa-image fa-2x" aria-hidden="true"></i>
+                    <span class="small">{{ '::Catalog:NoImageAvailable' | abpLocalization }}</span>
+                  </div>
+                }
+              </div>
+
+              <div class="card-body d-flex flex-column gap-2">
+                <h2 class="h6 fw-bold mb-0 text-break">
+                  @if (hasText(product.name)) {
+                    {{ product.name }}
+                  } @else {
+                    <span class="text-muted fst-italic">
+                      {{ '::Catalog:NotSpecified' | abpLocalization }}
+                    </span>
+                  }
+                </h2>
+
+                <dl class="row mb-0 small g-1">
+                  <dt class="col-5 text-muted">{{ '::Catalog:Brand' | abpLocalization }}</dt>
+                  <dd class="col-7 mb-0 text-break">
+                    @if (hasText(product.brand)) {
+                      {{ product.brand }}
+                    } @else {
+                      <span class="text-muted fst-italic">
+                        {{ '::Catalog:NotSpecified' | abpLocalization }}
+                      </span>
+                    }
+                  </dd>
+
+                  <dt class="col-5 text-muted">{{ '::Catalog:Quantity' | abpLocalization }}</dt>
+                  <dd class="col-7 mb-0 text-break">
+                    @if (hasText(product.quantity)) {
+                      {{ product.quantity }}
+                    } @else {
+                      <span class="text-muted fst-italic">
+                        {{ '::Catalog:NotSpecified' | abpLocalization }}
+                      </span>
+                    }
+                  </dd>
+
+                  <dt class="col-5 text-muted">{{ '::Catalog:Barcode' | abpLocalization }}</dt>
+                  <dd class="col-7 mb-0 font-monospace text-break">
+                    @if (hasText(product.barcode)) {
+                      {{ product.barcode }}
+                    } @else {
+                      <span class="text-muted fst-italic">
+                        {{ '::Catalog:NotSpecified' | abpLocalization }}
+                      </span>
+                    }
+                  </dd>
+                </dl>
+
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                  @if (normalizedNutriScore(product.nutriScore); as score) {
+                    <span class="badge" [class]="nutriScoreBadgeClass(score)">
+                      Nutri-Score {{ score }}
+                    </span>
+                  }
+                  @if (validNovaGroup(product.novaGroup); as nova) {
+                    <span class="badge" [class]="novaGroupBadgeClass(nova)">
+                      NOVA {{ nova }}
+                    </span>
+                  }
+                  @if (hasText(product.internalProductId)) {
+                    <span class="badge text-bg-success">
+                      <i class="fa-solid fa-check me-1" aria-hidden="true"></i>{{ '::Catalog:AlreadySaved' | abpLocalization }}
+                    </span>
+                  }
+                  @if (shouldShowCardDietaryBadge(product)) {
+                    <span
+                      class="badge"
+                      [class]="dietaryBadgeClass(product.dietaryEvaluation?.verificationStatus)"
+                    >
+                      {{ dietaryStatusKey(product.dietaryEvaluation?.verificationStatus) | abpLocalization }}
+                    </span>
+                  }
+                </div>
+              </div>
+
+              <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
+                <button
+                  type="button"
+                  class="btn btn-outline-primary btn-sm w-100"
+                  (click)="openDetail(product)"
+                >
+                  <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>{{ '::Catalog:ViewDetail' | abpLocalization }}
+                </button>
+              </div>
+            </article>
+          </div>
+        }
+      </div>
+
+      @if (searchMode() === 'text' && totalCount() > pageSize) {
+        <div class="d-flex justify-content-center mt-2">
+          <ngb-pagination
+            [collectionSize]="totalCount()"
+            [pageSize]="pageSize"
+            [page]="page()"
+            (pageChange)="onPageChange($event)"
+            [maxSize]="5"
+            [boundaryLinks]="true"
+          />
+        </div>
+      }
+    }
+  }
+</section>
+
+<app-product-detail-modal
+  [product]="selectedProduct()"
+  [visible]="isDetailModalOpen()"
+  [isSaving]="isSaving()"
+  [saveSuccessMessage]="saveSuccessMessage()"
+  [saveError]="saveError()"
+  (visibleChange)="onDetailModalVisibleChange($event)"
+  (saveProduct)="onSaveProduct($event)"
+/>

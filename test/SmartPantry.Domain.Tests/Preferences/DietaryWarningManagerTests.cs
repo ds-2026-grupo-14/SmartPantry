@@ -297,19 +297,25 @@ public class DietaryWarningManagerTests
     {
         var preference = CreatePreference(new[] { "gluten" });
         var product = CreateProduct(ingredients: "Harina de trigo", allergens: "en:gluten");
-        var item = CreatePantryItem(product.Id);
+        var consumedItem = CreatePantryItem(product.Id);
 
-        await _manager.SyncItemDietaryWarningAsync(item, product, preference);
+        await _manager.SyncItemDietaryWarningAsync(consumedItem, product, preference);
         _warningsDb[0].IsActive.ShouldBeTrue();
 
-        item.Consume();
-        await _manager.SyncItemDietaryWarningAsync(item, product, preference);
+        consumedItem.Consume();
+        await _manager.SyncItemDietaryWarningAsync(consumedItem, product, preference);
         _warningsDb.Count.ShouldBe(1);
         _warningsDb[0].IsActive.ShouldBeFalse();
 
-        item.Discard();
-        await _manager.SyncItemDietaryWarningAsync(item, product, preference);
-        _warningsDb[0].IsActive.ShouldBeFalse();
+        var discardedItem = CreatePantryItem(product.Id);
+        await _manager.SyncItemDietaryWarningAsync(discardedItem, product, preference);
+        _warningsDb.Count.ShouldBe(2);
+        _warningsDb[1].IsActive.ShouldBeTrue();
+
+        discardedItem.Discard();
+        await _manager.SyncItemDietaryWarningAsync(discardedItem, product, preference);
+        _warningsDb.Count.ShouldBe(2);
+        _warningsDb[1].IsActive.ShouldBeFalse();
     }
 
     [Fact]

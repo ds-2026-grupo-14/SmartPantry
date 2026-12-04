@@ -57,7 +57,7 @@
                 </td>
                 <td>
                   @if (item.expirationDate) {
-                    {{ item.expirationDate | date: 'dd/MM/yyyy' }}
+                    {{ item.expirationDate | date: 'dd/MM/yyyy' : 'UTC' }}
                   } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
@@ -68,18 +68,24 @@
                   </span>
                 </td>
                 <td class="text-end text-nowrap">
-                  <button type="button" class="btn btn-outline-primary btn-sm me-1"
-                    [title]="'::Pantry:EditItem' | abpLocalization" (click)="edit(item)">
-                    <i class="fa fa-edit"></i>
-                  </button>
                   @if (isActive(item)) {
+                    <button type="button" class="btn btn-outline-primary btn-sm me-1"
+                      [title]="'::Pantry:EditItem' | abpLocalization"
+                      [disabled]="isItemBusy(item.id)"
+                      (click)="edit(item)">
+                      <i class="fa fa-edit"></i>
+                    </button>
                     <button type="button" class="btn btn-outline-success btn-sm me-1"
-                      [title]="'::Pantry:MarkAsConsumed' | abpLocalization" (click)="markAsConsumed(item)">
+                      [title]="'::Pantry:MarkAsConsumed' | abpLocalization"
+                      [disabled]="isItemBusy(item.id)"
+                      (click)="markAsConsumed(item)">
                       <i class="fa fa-check"></i>
                     </button>
                   }
                   <button type="button" class="btn btn-outline-danger btn-sm"
-                    [title]="'::Pantry:Delete' | abpLocalization" (click)="delete(item)">
+                    [title]="'::Pantry:Delete' | abpLocalization"
+                    [disabled]="isItemBusy(item.id)"
+                    (click)="delete(item)">
                     <i class="fa fa-trash"></i>
                   </button>
                 </td>
@@ -113,21 +119,27 @@
                 </dd>
                 <dt class="col-5">{{ '::Pantry:ExpirationDate' | abpLocalization }}</dt>
                 <dd class="col-7 mb-0">
-                  @if (item.expirationDate) { {{ item.expirationDate | date: 'dd/MM/yyyy' }} } @else {
+                  @if (item.expirationDate) { {{ item.expirationDate | date: 'dd/MM/yyyy' : 'UTC' }} } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
                 </dd>
               </dl>
               <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-outline-primary btn-sm" (click)="edit(item)">
-                  <i class="fa fa-edit me-1"></i>{{ '::Pantry:EditItem' | abpLocalization }}
-                </button>
                 @if (isActive(item)) {
-                  <button type="button" class="btn btn-outline-success btn-sm" (click)="markAsConsumed(item)">
+                  <button type="button" class="btn btn-outline-primary btn-sm"
+                    [disabled]="isItemBusy(item.id)"
+                    (click)="edit(item)">
+                    <i class="fa fa-edit me-1"></i>{{ '::Pantry:EditItem' | abpLocalization }}
+                  </button>
+                  <button type="button" class="btn btn-outline-success btn-sm"
+                    [disabled]="isItemBusy(item.id)"
+                    (click)="markAsConsumed(item)">
                     <i class="fa fa-check me-1"></i>{{ '::Pantry:MarkAsConsumed' | abpLocalization }}
                   </button>
                 }
-                <button type="button" class="btn btn-outline-danger btn-sm" (click)="delete(item)">
+                <button type="button" class="btn btn-outline-danger btn-sm"
+                  [disabled]="isItemBusy(item.id)"
+                  (click)="delete(item)">
                   <i class="fa fa-trash me-1"></i>{{ '::Pantry:Delete' | abpLocalization }}
                 </button>
               </div>
@@ -152,7 +164,7 @@
   </div>
 </div>
 
-<abp-modal [visible]="isModalOpen()" (visibleChange)="isModalOpen.set($event)">
+<abp-modal [visible]="isModalOpen()" (visibleChange)="onModalVisibleChange($event)">
   <ng-template #abpHeader>
     <h3>{{ '::Pantry:EditItem' | abpLocalization }}: {{ selectedItem()?.productName }}</h3>
   </ng-template>
@@ -167,8 +179,10 @@
         <label for="pantry-quantity" class="form-label">{{ '::Pantry:Quantity' | abpLocalization }}</label>
         <input id="pantry-quantity" type="number" min="0" step="any" class="form-control"
           formControlName="quantity"
-          [class.is-invalid]="form().get('quantity')?.invalid && form().get('quantity')?.touched" />
-        @if (form().get('quantity')?.hasError('min')) {
+          (input)="onQuantityInput($event)"
+          (blur)="onQuantityInput($event)"
+          [class.is-invalid]="form().controls.quantity.invalid && (form().controls.quantity.touched || form().controls.quantity.dirty)" />
+        @if (form().controls.quantity.hasError('min') || form().controls.quantity.hasError('badInput')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityNonNegative' | abpLocalization }}</div>
         }
       </div>
@@ -177,8 +191,8 @@
         <label for="pantry-unit" class="form-label">{{ '::Pantry:Unit' | abpLocalization }}</label>
         <input id="pantry-unit" type="text" class="form-control" formControlName="unit"
           [attr.maxlength]="null"
-          [class.is-invalid]="form().get('unit')?.invalid" />
-        @if (form().get('unit')?.hasError('maxlength')) {
+          [class.is-invalid]="form().controls.unit.invalid && (form().controls.unit.touched || form().controls.unit.dirty)" />
+        @if (form().controls.unit.hasError('maxlength')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:UnitMaxLength' | abpLocalization }}</div>
         }
       </div>
@@ -187,8 +201,10 @@
         <label for="pantry-expiration" class="form-label">{{ '::Pantry:ExpirationDate' | abpLocalization }}</label>
         <input id="pantry-expiration" type="date" min="1900-01-01" max="2100-12-31" class="form-control"
           formControlName="expirationDate"
-          [class.is-invalid]="form().get('expirationDate')?.invalid" />
-        @if (form().get('expirationDate')?.hasError('invalidDate')) {
+          (input)="onExpirationDateInput($event)"
+          (blur)="onExpirationDateInput($event)"
+          [class.is-invalid]="form().controls.expirationDate.invalid && (form().controls.expirationDate.touched || form().controls.expirationDate.dirty)" />
+        @if (form().controls.expirationDate.hasError('invalidDate') || form().controls.expirationDate.hasError('badInput')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidExpirationDate' | abpLocalization }}</div>
         }
       </div>

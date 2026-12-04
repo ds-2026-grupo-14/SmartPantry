@@ -25,10 +25,17 @@ function configureRoutes() {
       layout: eLayoutType.application,
     },
     {
+      path: '/catalog',
+      name: '::Menu:Catalog',
+      iconClass: 'fas fa-search',
+      order: 3,
+      layout: eLayoutType.application,
+    },
+    {
       path: '/preferences',
       name: '::Menu:Preferences',
       iconClass: 'fas fa-sliders-h',
-      order: 3,
+      order: 4,
       layout: eLayoutType.application,
     },
   ]);
