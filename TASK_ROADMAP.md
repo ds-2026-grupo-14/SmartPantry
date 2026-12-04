@@ -127,9 +127,9 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Extender `CreatePantryItemDto` y `UpdatePantryItemDto` con `PrivateNotes`, y `PantryItemDto` con `PrivateNotes`, `IsExpired`, `IsExpiringSoon` y `List<PantryWarningDto> ActiveWarnings`. En `GetListAsync` y `GetAsync`, cruzar en lote con `AppPantryItemWarnings` (`IsActive == true`) y calcular banderas de vencimiento usando `PantryExpirationManager`. Sincronizar inmediatamente la alerta de vencimiento al ejecutar `CreateAsync`, `UpdateAsync` y `ConsumeAsync`.
   - **Criterio de cierre:** Tests unitarios y de integración en `PantryAppServiceTests.cs` y `EfCorePantryAppServiceTests.cs` comprobando persistencia de nota privada, rechazo `403 Forbidden` desde otro usuario (`BR-003`) y actualización inmediata de `ActiveWarnings`.
 
-- [ ] **B3-T04 — Regeneración de Proxies `@proxy/pantry` y Claves de Localización (`RF-10`, `RF-13`, `RF-14`)**
+- [x] **B3-T04 — Regeneración de Proxies `@proxy/pantry` y Claves de Localización (`RF-10`, `RF-13`, `RF-14`)**
   - **Acción:** Incorporar en `es.json` y `en.json` los textos para alta de ítem (`::Pantry:AddItem`, `::Pantry:SelectProduct`), estados de vencimiento (`::Pantry:Expired`, `::Pantry:ExpiringSoon`) y notas privadas (`::Pantry:PrivateNotes`, validaciones). Regenerar `@proxy/pantry`.
-  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales.
+  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales. *(Nota técnica: incorporadas 14 claves con paridad `es`/`en` incluyendo `SmartPantry:PantryItem:NotesTooLong`; `yarn build` y `yarn test --watch=false` 13/13 en verde; `yarn lint` presenta incompatibilidad preexistente en plantilla base `@angular-eslint@22` vs `eslint@8.57.1` no tocada por regla de Cero Colisión).*
 
 - [ ] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
   - **Acción:** Incorporar botón primario *"Agregar producto"* en el encabezado de `PantryComponent` que abra modal reactivo permitiendo seleccionar un producto guardado (`ProductService.getList`) e ingresar cantidad, unidad, fecha de vencimiento y nota privada opcionales (`pantryService.create`), soportando además preselección por query param `?addProductId=<guid>` para conectar fluidamente desde `/catalog`.

@@ -75,6 +75,20 @@
     "Pantry:Validation:QuantityNonNegative": "Quantity must be greater than or equal to 0.",
     "Pantry:Validation:InvalidExpirationDate": "Enter a valid calendar date.",
     "Pantry:Validation:UnitMaxLength": "Unit cannot exceed 32 characters.",
-    "Pantry:SaveError": "Could not save item. Please review the entered data."
+    "Pantry:SaveError": "Could not save item. Please review the entered data.",
+    "Pantry:AddItem": "Add product to my pantry",
+    "Pantry:SelectProduct": "Product",
+    "Pantry:SelectProductPlaceholder": "Select a product from internal catalog...",
+    "Pantry:NoProductsAvailable": "No saved products available in the internal catalog.",
+    "Pantry:Expired": "Expired",
+    "Pantry:ExpiringSoon": "Expiring soon",
+    "Pantry:ValidExpiration": "Valid",
+    "Pantry:PrivateNotes": "Private notes",
+    "Pantry:PrivateNotesPlaceholder": "E.g.: Bought on sale, open first...",
+    "Pantry:NoNotes": "No notes",
+    "Pantry:Validation:ProductRequired": "You must select a product.",
+    "Pantry:Validation:NotesMaxLength": "Private notes cannot exceed 500 characters.",
+    "Pantry:ActiveWarnings": "Active warnings",
+    "SmartPantry:PantryItem:NotesTooLong": "Private notes cannot exceed 500 characters."
   }
 }

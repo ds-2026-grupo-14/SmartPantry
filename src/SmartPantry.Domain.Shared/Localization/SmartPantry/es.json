@@ -67,6 +67,20 @@
     "Pantry:Validation:QuantityNonNegative": "La cantidad debe ser mayor o igual a 0.",
     "Pantry:Validation:InvalidExpirationDate": "Ingrese una fecha de calendario válida.",
     "Pantry:Validation:UnitMaxLength": "La unidad no puede superar los 32 caracteres.",
-    "Pantry:SaveError": "No se pudo guardar el ítem. Revise los datos ingresados."
+    "Pantry:SaveError": "No se pudo guardar el ítem. Revise los datos ingresados.",
+    "Pantry:AddItem": "Agregar producto a mi despensa",
+    "Pantry:SelectProduct": "Producto",
+    "Pantry:SelectProductPlaceholder": "Seleccione un producto del catálogo interno...",
+    "Pantry:NoProductsAvailable": "No hay productos guardados en el catálogo interno.",
+    "Pantry:Expired": "Vencido",
+    "Pantry:ExpiringSoon": "Próximo a vencer",
+    "Pantry:ValidExpiration": "Vigente",
+    "Pantry:PrivateNotes": "Notas privadas",
+    "Pantry:PrivateNotesPlaceholder": "Ej.: Comprado en oferta, abrir primero...",
+    "Pantry:NoNotes": "Sin notas",
+    "Pantry:Validation:ProductRequired": "Debe seleccionar un producto.",
+    "Pantry:Validation:NotesMaxLength": "La nota privada no puede superar los 500 caracteres.",
+    "Pantry:ActiveWarnings": "Alertas activas",
+    "SmartPantry:PantryItem:NotesTooLong": "La nota privada no puede superar los 500 caracteres."
   }
 }
