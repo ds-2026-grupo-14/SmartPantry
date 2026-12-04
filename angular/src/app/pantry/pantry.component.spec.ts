@@ -1,11 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, Directive, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
 import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
+import { ProductService } from '../proxy/products';
 
 @Pipe({
   name: 'abpLocalization',
@@ -46,9 +48,16 @@ describe('PantryComponent (Capa 7)', () => {
   let component: PantryComponent;
   let pantryServiceMock: {
     getList: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     consume: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
+  };
+  let productServiceMock: {
+    getList: ReturnType<typeof vi.fn>;
+  };
+  let routerMock: {
+    navigate: ReturnType<typeof vi.fn>;
   };
   let confirmationServiceMock: {
     warn: ReturnType<typeof vi.fn>;
@@ -94,9 +103,18 @@ describe('PantryComponent (Capa 7)', () => {
 
     pantryServiceMock = {
       getList: vi.fn().mockImplementation(() => getListSubject.asObservable()),
+      create: vi.fn(),
       update: vi.fn(),
       consume: vi.fn(),
       delete: vi.fn(),
+    };
+
+    productServiceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+    };
+
+    routerMock = {
+      navigate: vi.fn().mockResolvedValue(true),
     };
 
     confirmationServiceMock = {
@@ -108,6 +126,15 @@ describe('PantryComponent (Capa 7)', () => {
       providers: [
         { provide: LIST_QUERY_DEBOUNCE_TIME, useValue: 0 },
         { provide: PantryService, useValue: pantryServiceMock },
+        { provide: ProductService, useValue: productServiceMock },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: of(convertToParamMap({})),
+            snapshot: { queryParamMap: convertToParamMap({}) },
+          },
+        },
+        { provide: Router, useValue: routerMock },
         { provide: ConfirmationService, useValue: confirmationServiceMock },
       ],
     })

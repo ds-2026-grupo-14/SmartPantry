@@ -1,6 +1,9 @@
 <div class="card pantry">
-  <div class="card-header">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
     <h5 class="card-title mb-0">{{ '::Pantry:Title' | abpLocalization }}</h5>
+    <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+      <i class="fa fa-plus me-1" aria-hidden="true"></i>{{ '::Pantry:AddItem' | abpLocalization }}
+    </button>
   </div>
 
   <div class="card-body">
@@ -204,6 +207,153 @@
         <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
       } @else {
         <i class="fa fa-check me-1"></i>
+      }
+      {{ '::Pantry:Save' | abpLocalization }}
+    </button>
+  </ng-template>
+</abp-modal>
+
+<abp-modal [visible]="isCreateModalOpen()" (visibleChange)="onCreateModalVisibleChange($event)">
+  <ng-template #abpHeader>
+    <h3>{{ '::Pantry:AddItem' | abpLocalization }}</h3>
+  </ng-template>
+
+  <ng-template #abpBody>
+    <form [formGroup]="createForm()" (ngSubmit)="submitCreate()" novalidate>
+      @if (createServerError()) {
+        <div class="alert alert-danger" role="alert">{{ createServerError()! | abpLocalization }}</div>
+      }
+
+      @switch (productsStatus()) {
+        @case ('loading') {
+          <div class="d-flex align-items-center text-muted small mb-2" role="status" aria-live="polite">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            <span>{{ '::Pantry:Loading' | abpLocalization }}</span>
+          </div>
+        }
+        @case ('empty') {
+          <div class="alert alert-info py-2 mb-2" role="status">
+            {{ '::Pantry:NoProductsAvailable' | abpLocalization }}
+          </div>
+        }
+        @case ('error') {
+          <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-2" role="alert">
+            <span>{{ '::Pantry:ErrorLoading' | abpLocalization }}</span>
+            <button type="button" class="btn btn-outline-danger btn-sm" (click)="loadProducts()">
+              <i class="fa fa-redo me-1" aria-hidden="true"></i>{{ '::Pantry:Retry' | abpLocalization }}
+            </button>
+          </div>
+        }
+      }
+
+      <div class="mt-2">
+        <label for="create-pantry-product" class="form-label">{{ '::Pantry:SelectProduct' | abpLocalization }}</label>
+        <select
+          id="create-pantry-product"
+          class="form-select"
+          formControlName="productId"
+          [class.is-invalid]="createForm().get('productId')?.invalid && createForm().get('productId')?.touched"
+        >
+          <option value="">{{ '::Pantry:SelectProductPlaceholder' | abpLocalization }}</option>
+          @for (product of availableProducts(); track product.id) {
+            <option [value]="product.id">{{ productOptionLabel(product) }}</option>
+          }
+        </select>
+        @if (createForm().get('productId')?.hasError('required') && createForm().get('productId')?.touched) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductRequired' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-quantity" class="form-label">{{ '::Pantry:Quantity' | abpLocalization }}</label>
+        <input
+          id="create-pantry-quantity"
+          type="number"
+          min="0"
+          step="any"
+          class="form-control"
+          formControlName="quantity"
+          [class.is-invalid]="createForm().get('quantity')?.invalid && createForm().get('quantity')?.touched"
+        />
+        @if (createForm().get('quantity')?.hasError('min')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityNonNegative' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-unit" class="form-label">{{ '::Pantry:Unit' | abpLocalization }}</label>
+        <input
+          id="create-pantry-unit"
+          type="text"
+          class="form-control"
+          formControlName="unit"
+          [attr.maxlength]="null"
+          [class.is-invalid]="createForm().get('unit')?.invalid"
+        />
+        @if (createForm().get('unit')?.hasError('maxlength')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:UnitMaxLength' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-expiration" class="form-label">{{ '::Pantry:ExpirationDate' | abpLocalization }}</label>
+        <input
+          id="create-pantry-expiration"
+          type="date"
+          min="1900-01-01"
+          max="2100-12-31"
+          class="form-control"
+          formControlName="expirationDate"
+          [class.is-invalid]="createForm().get('expirationDate')?.invalid"
+        />
+        @if (createForm().get('expirationDate')?.hasError('invalidDate')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidExpirationDate' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-notes" class="form-label">{{ '::Pantry:PrivateNotes' | abpLocalization }}</label>
+        <textarea
+          id="create-pantry-notes"
+          rows="3"
+          class="form-control"
+          formControlName="privateNotes"
+          [attr.maxlength]="null"
+          [placeholder]="'::Pantry:PrivateNotesPlaceholder' | abpLocalization"
+          [class.is-invalid]="createForm().get('privateNotes')?.invalid"
+        ></textarea>
+        <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+          <div>
+            @if (createForm().get('privateNotes')?.hasError('maxlength')) {
+              <div class="invalid-feedback d-block mt-0">{{ '::Pantry:Validation:NotesMaxLength' | abpLocalization }}</div>
+            }
+          </div>
+          <small
+            class="ms-auto"
+            [class.text-danger]="createNotesLength > maxPrivateNotesLength"
+            [class.text-muted]="createNotesLength <= maxPrivateNotesLength"
+          >
+            {{ createNotesLength }}/{{ maxPrivateNotesLength }}
+          </small>
+        </div>
+      </div>
+    </form>
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button type="button" class="btn btn-secondary" abpClose [disabled]="isCreating()">
+      {{ '::Pantry:Cancel' | abpLocalization }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      (click)="submitCreate()"
+      [disabled]="createForm().invalid || productsStatus() !== 'results' || isCreating()"
+    >
+      @if (isCreating()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      } @else {
+        <i class="fa fa-check me-1" aria-hidden="true"></i>
       }
       {{ '::Pantry:Save' | abpLocalization }}
     </button>

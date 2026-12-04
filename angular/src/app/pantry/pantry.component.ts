@@ -8,9 +8,10 @@ import {
 } from '@angular/forms';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
-import { catchError, of, switchMap, tap } from 'rxjs';
+import { Subscription, catchError, of, switchMap, tap } from 'rxjs';
 import { ListService, LocalizationPipe, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 import {
   Confirmation,
@@ -18,11 +19,28 @@ import {
   ModalCloseDirective,
   ModalComponent,
 } from '@abp/ng.theme.shared';
-import { PantryItemDto, PantryItemState, PantryService, UpdatePantryItemDto } from '../proxy/pantry';
+import {
+  CreatePantryItemDto,
+  PantryItemDto,
+  PantryItemState,
+  PantryService,
+  UpdatePantryItemDto,
+} from '../proxy/pantry';
+import { ProductDto, ProductService } from '../proxy/products';
 
 export type PantryViewStatus = 'loading' | 'error' | 'empty' | 'results';
 
+interface CreatePantryFormValue {
+  productId: string | null;
+  quantity: number | string | null;
+  unit: string | null;
+  expirationDate: string | null;
+  privateNotes: string | null;
+}
+
 const MAX_UNIT_LENGTH = 32;
+const MAX_PRIVATE_NOTES_LENGTH = 500;
+const MAX_PRODUCTS_RESULT_COUNT = 1000;
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
 
@@ -61,12 +79,16 @@ export function calendarDateValidator(control: AbstractControl): ValidationError
 export class PantryComponent {
   readonly list = inject(ListService);
   private readonly pantryService = inject(PantryService);
+  private readonly productService = inject(ProductService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly PantryItemState = PantryItemState;
   readonly maxUnitLength = MAX_UNIT_LENGTH;
+  readonly maxPrivateNotesLength = MAX_PRIVATE_NOTES_LENGTH;
 
   viewStatus = signal<PantryViewStatus>('loading');
   pantryItems = signal<PantryItemDto[]>([]);
@@ -76,6 +98,16 @@ export class PantryComponent {
   isModalOpen = signal(false);
   isSaving = signal(false);
   serverError = signal<string | null>(null);
+
+  availableProducts = signal<ProductDto[]>([]);
+  productsStatus = signal<PantryViewStatus>('loading');
+  createForm = signal<FormGroup>(this.buildCreateForm());
+  isCreateModalOpen = signal(false);
+  isCreating = signal(false);
+  createServerError = signal<string | null>(null);
+
+  private productsLoadSub?: Subscription;
+  private pendingPreselectProductId: string | null = null;
 
   constructor() {
     this.list.maxResultCount = 10;
@@ -99,6 +131,22 @@ export class PantryComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => {
+        const rawProductId = params.get('addProductId')?.trim();
+        if (!rawProductId) {
+          return;
+        }
+        this.openCreateModal(rawProductId);
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { addProductId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
 
     this.list.get();
   }
@@ -136,6 +184,125 @@ export class PantryComponent {
 
   hasValue(value: unknown): boolean {
     return value !== null && value !== undefined && value !== '';
+  }
+
+  get createNotesLength(): number {
+    const value = this.createForm().get('privateNotes')?.value;
+    return typeof value === 'string' ? value.length : 0;
+  }
+
+  productOptionLabel(product: ProductDto): string {
+    const name = product.name?.trim() ?? '';
+    const brand = product.brand?.trim() ?? '';
+    return brand ? `${name} — ${brand}` : name;
+  }
+
+  openCreateModal(preselectProductId?: string): void {
+    this.pendingPreselectProductId = preselectProductId?.trim() || null;
+    this.createServerError.set(null);
+    this.createForm.set(this.buildCreateForm());
+    this.isCreateModalOpen.set(true);
+    this.loadProducts();
+  }
+
+  onCreateModalVisibleChange(visible: boolean): void {
+    this.isCreateModalOpen.set(visible);
+    if (!visible) {
+      this.productsLoadSub?.unsubscribe();
+      this.pendingPreselectProductId = null;
+    }
+  }
+
+  loadProducts(): void {
+    this.productsLoadSub?.unsubscribe();
+    this.productsStatus.set('loading');
+    this.createForm().get('productId')?.disable({ emitEvent: false });
+
+    this.productsLoadSub = this.productService
+      .getList(
+        {
+          skipCount: 0,
+          maxResultCount: MAX_PRODUCTS_RESULT_COUNT,
+          sorting: 'name asc',
+        },
+        { skipHandleError: true },
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: res => {
+          const items = res.items ?? [];
+          this.availableProducts.set(items);
+          if (items.length === 0) {
+            this.productsStatus.set('empty');
+            this.pendingPreselectProductId = null;
+            return;
+          }
+
+          this.productsStatus.set('results');
+          const productControl = this.createForm().get('productId');
+          productControl?.enable({ emitEvent: false });
+
+          if (this.pendingPreselectProductId) {
+            const targetId = this.pendingPreselectProductId.toLowerCase();
+            const matched = items.find(p => p.id?.toLowerCase() === targetId);
+            if (matched?.id) {
+              productControl?.setValue(matched.id, { emitEvent: false });
+            }
+            this.pendingPreselectProductId = null;
+          }
+        },
+        error: () => {
+          this.availableProducts.set([]);
+          this.productsStatus.set('error');
+          this.pendingPreselectProductId = null;
+        },
+      });
+  }
+
+  submitCreate(): void {
+    const form = this.createForm();
+    if (form.invalid || this.productsStatus() !== 'results' || this.isCreating()) {
+      form.markAllAsTouched();
+      return;
+    }
+
+    const raw = form.getRawValue() as CreatePantryFormValue;
+    const input: CreatePantryItemDto = {
+      productId: (raw.productId ?? '').trim(),
+      quantity: this.hasValue(raw.quantity) ? Number(raw.quantity) : null,
+      unit: raw.unit?.trim() ? raw.unit.trim() : null,
+      expirationDate: raw.expirationDate || null,
+      privateNotes: raw.privateNotes?.trim() ? raw.privateNotes.trim() : null,
+    };
+
+    this.isCreating.set(true);
+    this.createServerError.set(null);
+    this.pantryService.create(input, { skipHandleError: true }).subscribe({
+      next: () => {
+        this.isCreating.set(false);
+        this.isCreateModalOpen.set(false);
+        if (this.list.page > 0) {
+          this.list.page = 0;
+        } else {
+          this.list.get();
+        }
+      },
+      error: () => {
+        // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
+        this.isCreating.set(false);
+        this.createServerError.set('::Pantry:SaveError');
+      },
+    });
+  }
+
+  private buildCreateForm(): FormGroup {
+    return this.fb.group({
+      productId: [{ value: '', disabled: true }, [Validators.required]],
+      quantity: [null, [Validators.min(0)]],
+      unit: ['', [Validators.maxLength(MAX_UNIT_LENGTH)]],
+      expirationDate: [null, [calendarDateValidator]],
+      privateNotes: ['', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
+    });
   }
 
   edit(item: PantryItemDto) {

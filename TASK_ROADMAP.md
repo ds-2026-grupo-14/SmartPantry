@@ -132,7 +132,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Incorporar en `es.json` y `en.json` los textos para alta de ítem (`::Pantry:AddItem`, `::Pantry:SelectProduct`), estados de vencimiento (`::Pantry:Expired`, `::Pantry:ExpiringSoon`) y notas privadas (`::Pantry:PrivateNotes`, validaciones). Regenerar `@proxy/pantry`.
   - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales. *(Nota técnica: incorporadas 14 claves con paridad `es`/`en` incluyendo `SmartPantry:PantryItem:NotesTooLong`; `yarn build` y `yarn test --watch=false` 13/13 en verde; `yarn lint` presenta incompatibilidad preexistente en plantilla base `@angular-eslint@22` vs `eslint@8.57.1` no tocada por regla de Cero Colisión).*
 
-- [ ] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
+- [x] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
   - **Acción:** Incorporar botón primario *"Agregar producto"* en el encabezado de `PantryComponent` que abra modal reactivo permitiendo seleccionar un producto guardado (`ProductService.getList`) e ingresar cantidad, unidad, fecha de vencimiento y nota privada opcionales (`pantryService.create`), soportando además preselección por query param `?addProductId=<guid>` para conectar fluidamente desde `/catalog`.
   - **Criterio de cierre:** Creación completa desde Angular persistida en base de datos y reflejada en la tabla/tarjetas.
 
