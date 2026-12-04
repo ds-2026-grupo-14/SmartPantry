@@ -42,8 +42,72 @@
           </thead>
           <tbody>
             @for (item of pantryItems(); track item.id) {
-              <tr [class.pantry-consumed]="!isActive(item)">
-                <td class="fw-semibold">{{ item.productName }}</td>
+              <tr
+                [class.pantry-consumed]="!isActive(item)"
+                [class.pantry-row-expired]="isItemExpired(item)"
+                [class.pantry-row-expiring-soon]="isItemExpiringSoon(item)"
+              >
+                <td>
+                  <span class="fw-semibold pantry-product-name">{{ item.productName }}</span>
+
+                  @if (activeWarningsOf(item).length > 0) {
+                    <ul
+                      class="list-unstyled mb-0 mt-1 small pantry-warnings"
+                      [attr.aria-label]="'::Pantry:ActiveWarnings' | abpLocalization"
+                    >
+                      @for (warning of activeWarningsOf(item); track warning.id ?? $index) {
+                        <li
+                          class="d-flex align-items-start gap-1"
+                          [class.text-danger]="isExpirationWarning(warning) && isItemExpired(item)"
+                          [class.text-warning-emphasis]="isExpirationWarning(warning) && !isItemExpired(item)"
+                          [class.text-primary-emphasis]="!isExpirationWarning(warning)"
+                        >
+                          @if (isExpirationWarning(warning) && isItemExpired(item)) {
+                            <i class="fa fa-exclamation-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          } @else if (isExpirationWarning(warning)) {
+                            <i class="fa fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          } @else {
+                            <i class="fa fa-info-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          }
+                          <span class="text-break">{{ warning.message }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+
+                  <div class="mt-1 small pantry-notes-block">
+                    <div class="d-flex align-items-center gap-1">
+                      <span class="text-body-secondary">
+                        <i class="fa fa-sticky-note me-1" aria-hidden="true"></i>{{ '::Pantry:PrivateNotes' | abpLocalization }}:
+                      </span>
+                      @if (!hasPrivateNotes(item)) {
+                        <span class="text-muted fst-italic">{{ '::Pantry:NoNotes' | abpLocalization }}</span>
+                      } @else if (isCollapsibleNote(item.privateNotes)) {
+                        <button
+                          type="button"
+                          class="btn btn-link btn-sm p-0 lh-1 text-decoration-none pantry-note-toggle"
+                          [attr.aria-expanded]="isNoteExpanded(item.id)"
+                          [attr.aria-label]="'::Pantry:PrivateNotes' | abpLocalization"
+                          [title]="'::Pantry:PrivateNotes' | abpLocalization"
+                          (click)="toggleNoteExpansion(item.id)"
+                        >
+                          <i
+                            class="fa"
+                            [class.fa-chevron-down]="!isNoteExpanded(item.id)"
+                            [class.fa-chevron-up]="isNoteExpanded(item.id)"
+                            aria-hidden="true"
+                          ></i>
+                        </button>
+                      }
+                    </div>
+                    @if (hasPrivateNotes(item)) {
+                      <div
+                        class="text-body pantry-note-text mt-1"
+                        [class.pantry-note-clamped]="isCollapsibleNote(item.privateNotes) && !isNoteExpanded(item.id)"
+                      >{{ item.privateNotes }}</div>
+                    }
+                  </div>
+                </td>
                 <td>
                   @if (hasValue(item.quantity)) {
                     {{ item.quantity }}
@@ -60,7 +124,18 @@
                 </td>
                 <td>
                   @if (item.expirationDate) {
-                    {{ item.expirationDate | date: 'dd/MM/yyyy' }}
+                    <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                      <span>{{ item.expirationDate | date: 'dd/MM/yyyy' }}</span>
+                      @if (isItemExpired(item)) {
+                        <span class="badge bg-danger">{{ '::Pantry:Expired' | abpLocalization }}</span>
+                      } @else if (isItemExpiringSoon(item)) {
+                        <span class="badge bg-warning text-dark">{{ '::Pantry:ExpiringSoon' | abpLocalization }}</span>
+                      } @else if (isItemValidExpiration(item)) {
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                          {{ '::Pantry:ValidExpiration' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
                   } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
@@ -94,13 +169,44 @@
         <!-- Tarjetas (< md) -->
         <div class="d-md-none d-flex flex-column gap-2">
           @for (item of pantryItems(); track item.id) {
-            <div class="border rounded p-3 pantry-card" [class.pantry-consumed]="!isActive(item)">
+            <div
+              class="border rounded p-3 pantry-card"
+              [class.pantry-consumed]="!isActive(item)"
+              [class.pantry-card-expired]="isItemExpired(item)"
+              [class.pantry-card-expiring-soon]="isItemExpiringSoon(item)"
+            >
               <div class="d-flex justify-content-between align-items-start gap-2">
                 <strong class="text-break">{{ item.productName }}</strong>
                 <span class="badge" [class.bg-success]="isActive(item)" [class.bg-secondary]="!isActive(item)">
                   {{ stateKey(item) | abpLocalization }}
                 </span>
               </div>
+
+              @if (activeWarningsOf(item).length > 0) {
+                <ul
+                  class="list-unstyled mb-0 mt-2 px-2 py-1 rounded bg-body-tertiary small pantry-warnings"
+                  [attr.aria-label]="'::Pantry:ActiveWarnings' | abpLocalization"
+                >
+                  @for (warning of activeWarningsOf(item); track warning.id ?? $index) {
+                    <li
+                      class="d-flex align-items-start gap-1"
+                      [class.text-danger]="isExpirationWarning(warning) && isItemExpired(item)"
+                      [class.text-warning-emphasis]="isExpirationWarning(warning) && !isItemExpired(item)"
+                      [class.text-primary-emphasis]="!isExpirationWarning(warning)"
+                    >
+                      @if (isExpirationWarning(warning) && isItemExpired(item)) {
+                        <i class="fa fa-exclamation-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      } @else if (isExpirationWarning(warning)) {
+                        <i class="fa fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      } @else {
+                        <i class="fa fa-info-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      }
+                      <span class="text-break">{{ warning.message }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+
               <dl class="row mb-2 mt-2 small">
                 <dt class="col-5">{{ '::Pantry:Quantity' | abpLocalization }}</dt>
                 <dd class="col-7 mb-1">
@@ -115,9 +221,50 @@
                   }
                 </dd>
                 <dt class="col-5">{{ '::Pantry:ExpirationDate' | abpLocalization }}</dt>
-                <dd class="col-7 mb-0">
-                  @if (item.expirationDate) { {{ item.expirationDate | date: 'dd/MM/yyyy' }} } @else {
+                <dd class="col-7 mb-1">
+                  @if (item.expirationDate) {
+                    <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                      <span>{{ item.expirationDate | date: 'dd/MM/yyyy' }}</span>
+                      @if (isItemExpired(item)) {
+                        <span class="badge bg-danger">{{ '::Pantry:Expired' | abpLocalization }}</span>
+                      } @else if (isItemExpiringSoon(item)) {
+                        <span class="badge bg-warning text-dark">{{ '::Pantry:ExpiringSoon' | abpLocalization }}</span>
+                      } @else if (isItemValidExpiration(item)) {
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                          {{ '::Pantry:ValidExpiration' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
+                  } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
+                  }
+                </dd>
+                <dt class="col-5">{{ '::Pantry:PrivateNotes' | abpLocalization }}</dt>
+                <dd class="col-7 mb-0">
+                  @if (hasPrivateNotes(item)) {
+                    <div
+                      class="pantry-note-text"
+                      [class.pantry-note-clamped]="isCollapsibleNote(item.privateNotes) && !isNoteExpanded(item.id)"
+                    >{{ item.privateNotes }}</div>
+                    @if (isCollapsibleNote(item.privateNotes)) {
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm p-0 lh-1 mt-1 text-decoration-none pantry-note-toggle"
+                        [attr.aria-expanded]="isNoteExpanded(item.id)"
+                        [attr.aria-label]="'::Pantry:PrivateNotes' | abpLocalization"
+                        [title]="'::Pantry:PrivateNotes' | abpLocalization"
+                        (click)="toggleNoteExpansion(item.id)"
+                      >
+                        <i
+                          class="fa"
+                          [class.fa-chevron-down]="!isNoteExpanded(item.id)"
+                          [class.fa-chevron-up]="isNoteExpanded(item.id)"
+                          aria-hidden="true"
+                        ></i>
+                      </button>
+                    }
+                  } @else {
+                    <span class="text-muted fst-italic">{{ '::Pantry:NoNotes' | abpLocalization }}</span>
                   }
                 </dd>
               </dl>
@@ -194,6 +341,33 @@
         @if (form().get('expirationDate')?.hasError('invalidDate')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidExpirationDate' | abpLocalization }}</div>
         }
+      </div>
+
+      <div class="mt-2">
+        <label for="pantry-notes" class="form-label">{{ '::Pantry:PrivateNotes' | abpLocalization }}</label>
+        <textarea
+          id="pantry-notes"
+          rows="3"
+          class="form-control"
+          formControlName="privateNotes"
+          [attr.maxlength]="null"
+          [placeholder]="'::Pantry:PrivateNotesPlaceholder' | abpLocalization"
+          [class.is-invalid]="form().get('privateNotes')?.invalid"
+        ></textarea>
+        <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+          <div>
+            @if (form().get('privateNotes')?.hasError('maxlength')) {
+              <div class="invalid-feedback d-block mt-0">{{ '::Pantry:Validation:NotesMaxLength' | abpLocalization }}</div>
+            }
+          </div>
+          <small
+            class="ms-auto"
+            [class.text-danger]="editNotesLength > maxPrivateNotesLength"
+            [class.text-muted]="editNotesLength <= maxPrivateNotesLength"
+          >
+            {{ editNotesLength }}/{{ maxPrivateNotesLength }}
+          </small>
+        </div>
       </div>
     </form>
   </ng-template>

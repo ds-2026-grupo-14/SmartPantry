@@ -136,7 +136,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Incorporar botón primario *"Agregar producto"* en el encabezado de `PantryComponent` que abra modal reactivo permitiendo seleccionar un producto guardado (`ProductService.getList`) e ingresar cantidad, unidad, fecha de vencimiento y nota privada opcionales (`pantryService.create`), soportando además preselección por query param `?addProductId=<guid>` para conectar fluidamente desde `/catalog`.
   - **Criterio de cierre:** Creación completa desde Angular persistida en base de datos y reflejada en la tabla/tarjetas.
 
-- [ ] **B3-T06 — Visualización de Vencimientos Próximos, Alertas y Notas Privadas en `PantryComponent` (`RF-13`, `RF-14`)**
+- [x] **B3-T06 — Visualización de Vencimientos Próximos, Alertas y Notas Privadas en `PantryComponent` (`RF-13`, `RF-14`)**
   - **Acción:** Actualizar tabla desktop y tarjetas mobile de `PantryComponent` para destacar ítems vencidos (`bg-danger`) y próximos a vencer (`bg-warning text-dark`), renderizar sus `activeWarnings` informativas, mostrar `privateNotes` (o `"Sin notas"` / `"No especificado"`) e incluir el `textarea` validado (`maxLength(500)`) en el modal de edición.
   - **Criterio de cierre:** Distinción visual clara entre vigente, próximo a vencer, vencido y consumido tanto en desktop como en mobile.
 

@@ -329,6 +329,7 @@ describe('PantryComponent (Capa 7)', () => {
         quantity: 5,
         unit: 'litros',
         expirationDate: '2026-12-01',
+        privateNotes: null,
       },
       { skipHandleError: true },
     );

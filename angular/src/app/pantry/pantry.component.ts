@@ -24,6 +24,7 @@ import {
   PantryItemDto,
   PantryItemState,
   PantryService,
+  PantryWarningDto,
   UpdatePantryItemDto,
 } from '../proxy/pantry';
 import { ProductDto, ProductService } from '../proxy/products';
@@ -38,9 +39,19 @@ interface CreatePantryFormValue {
   privateNotes: string | null;
 }
 
+interface EditPantryFormValue {
+  quantity: number | string | null;
+  unit: string | null;
+  expirationDate: string | null;
+  privateNotes: string | null;
+}
+
 const MAX_UNIT_LENGTH = 32;
 const MAX_PRIVATE_NOTES_LENGTH = 500;
 const MAX_PRODUCTS_RESULT_COUNT = 1000;
+const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
+const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
+const EXPIRATION_WARNING_TYPE = 'Expiration';
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
 
@@ -98,6 +109,7 @@ export class PantryComponent {
   isModalOpen = signal(false);
   isSaving = signal(false);
   serverError = signal<string | null>(null);
+  expandedNoteIds = signal<ReadonlySet<string>>(new Set());
 
   availableProducts = signal<ProductDto[]>([]);
   productsStatus = signal<PantryViewStatus>('loading');
@@ -171,6 +183,64 @@ export class PantryComponent {
     return item.state === PantryItemState.Active;
   }
 
+  isItemExpired(item: PantryItemDto): boolean {
+    return this.isActive(item) && item.isExpired === true;
+  }
+
+  isItemExpiringSoon(item: PantryItemDto): boolean {
+    return this.isActive(item) && !this.isItemExpired(item) && item.isExpiringSoon === true;
+  }
+
+  isItemValidExpiration(item: PantryItemDto): boolean {
+    return (
+      this.isActive(item) &&
+      Boolean(item.expirationDate) &&
+      !this.isItemExpired(item) &&
+      !this.isItemExpiringSoon(item)
+    );
+  }
+
+  activeWarningsOf(item: PantryItemDto): PantryWarningDto[] {
+    return (item.activeWarnings ?? []).filter(w => Boolean(w.message?.trim()));
+  }
+
+  isExpirationWarning(warning: PantryWarningDto): boolean {
+    return warning.warningType === EXPIRATION_WARNING_TYPE;
+  }
+
+  hasPrivateNotes(item: PantryItemDto): boolean {
+    return Boolean(item.privateNotes?.trim());
+  }
+
+  isNoteExpanded(itemId: string | undefined): boolean {
+    return Boolean(itemId && this.expandedNoteIds().has(itemId));
+  }
+
+  toggleNoteExpansion(itemId: string | undefined): void {
+    if (!itemId) {
+      return;
+    }
+    this.expandedNoteIds.update(current => {
+      const next = new Set(current);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
+
+  isCollapsibleNote(notes: string | null | undefined): boolean {
+    if (!notes) {
+      return false;
+    }
+    return (
+      notes.length > COLLAPSIBLE_NOTE_CHAR_LIMIT ||
+      notes.split(/\r?\n/).length > COLLAPSIBLE_NOTE_LINE_LIMIT
+    );
+  }
+
   stateKey(item: PantryItemDto): string {
     switch (item.state) {
       case PantryItemState.Consumed:
@@ -188,6 +258,11 @@ export class PantryComponent {
 
   get createNotesLength(): number {
     const value = this.createForm().get('privateNotes')?.value;
+    return typeof value === 'string' ? value.length : 0;
+  }
+
+  get editNotesLength(): number {
+    const value = this.form().get('privateNotes')?.value;
     return typeof value === 'string' ? value.length : 0;
   }
 
@@ -316,6 +391,7 @@ export class PantryComponent {
           item.expirationDate ? item.expirationDate.substring(0, 10) : null,
           [calendarDateValidator],
         ],
+        privateNotes: [item.privateNotes ?? '', [Validators.maxLength(MAX_PRIVATE_NOTES_LENGTH)]],
       }),
     );
     this.isModalOpen.set(true);
@@ -329,11 +405,12 @@ export class PantryComponent {
       return;
     }
 
-    const value = form.value;
+    const raw = form.getRawValue() as EditPantryFormValue;
     const input: UpdatePantryItemDto = {
-      quantity: this.hasValue(value.quantity) ? Number(value.quantity) : null,
-      unit: value.unit?.trim() ? value.unit.trim() : null,
-      expirationDate: value.expirationDate || null,
+      quantity: this.hasValue(raw.quantity) ? Number(raw.quantity) : null,
+      unit: raw.unit?.trim() ? raw.unit.trim() : null,
+      expirationDate: raw.expirationDate || null,
+      privateNotes: raw.privateNotes?.trim() ? raw.privateNotes.trim() : null,
     };
 
     this.isSaving.set(true);
