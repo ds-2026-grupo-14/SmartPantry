@@ -69,9 +69,9 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Construir `CatalogComponent` standalone con pestañas/modo dual (búsqueda por código de barras y búsqueda por texto paginada con `ngb-pagination`), los 4 estados visuales (`loading`, `error` con `retry()`, `empty`, `results`), componente `<app-medical-disclaimer>`, vista/modal de detalle mostrando imagen, marca, categorías, ingredientes, alérgenos, badges Nutri-Score/NOVA, textos explícitos ante datos ausentes (`RF-09`) y botón *"Guardar en catálogo interno"* (`saveFromExternal`).
   - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server. *(Nota de integración: implementado con `MedicalDisclaimerComponent`, `ProductDetailModalComponent`, `catalog.helpers.ts`, input condicional de nombre cuando `product.name` es `null` y 4 claves bilingües adicionales validadas en `CatalogLocalizationTests`; pendiente verificación E2E manual con servidor levantado y suite `catalog.component.spec.ts` en `B1-T08`)*
 
-- [ ] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
+- [x] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
   - **Acción:** Crear `catalog.component.spec.ts` simulando `ExternalProductCatalogService` y `ProductService` para validar búsqueda por código, búsqueda paginada, producto no encontrado (`NotFound`), error de cuota (`RateLimitExceeded`), datos incompletos (`null`) y guardado interno.
-  - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde.
+  - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde. *(Nota de integración: 15 pruebas nuevas en `catalog.component.spec.ts`, total Frontend `37/37` + `tsc --noEmit` + `ng build` en verde y Backend `149/149` en Release en verde)*
 
 ---
 
