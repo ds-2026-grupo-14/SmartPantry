@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -7,6 +9,9 @@ using SmartPantry.ExternalProductCatalog;
 using SmartPantry.Preferences;
 using SmartPantry.Products;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Identity;
+using Volo.Abp.Security.Claims;
 using Volo.Abp.Validation;
 using Xunit;
 
@@ -18,12 +23,14 @@ public class EfCoreExternalProductCatalogAppServiceTests : SmartPantryEntityFram
     private readonly IExternalProductCatalogClient _externalClient;
     private readonly IExternalProductCatalogAppService _catalogAppService;
     private readonly IProductAppService _productAppService;
+    private readonly IDietaryPreferenceAppService _dietaryPreferenceAppService;
 
     public EfCoreExternalProductCatalogAppServiceTests()
     {
         _externalClient = GetRequiredService<IExternalProductCatalogClient>();
         _catalogAppService = GetRequiredService<IExternalProductCatalogAppService>();
         _productAppService = GetRequiredService<IProductAppService>();
+        _dietaryPreferenceAppService = GetRequiredService<IDietaryPreferenceAppService>();
     }
 
     protected override void AfterAddApplication(IServiceCollection services)
@@ -154,5 +161,96 @@ public class EfCoreExternalProductCatalogAppServiceTests : SmartPantryEntityFram
             Arg.Any<string>(),
             Arg.Any<int>(),
             Arg.Any<int>());
+    }
+
+    [Fact]
+    public async Task Should_Evaluate_User_Dietary_Preferences_From_Sqlite_On_GetByBarcodeAsync_And_SearchAsync()
+    {
+        // Arrange
+        var userRepository = GetRequiredService<IRepository<IdentityUser, Guid>>();
+        var currentPrincipalAccessor = GetRequiredService<ICurrentPrincipalAccessor>();
+        var user = await WithUnitOfWorkAsync(async () =>
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            var userName = $"catalog_diet_{suffix}";
+            return await userRepository.InsertAsync(
+                new IdentityUser(Guid.NewGuid(), userName, $"{userName}@test.local"),
+                autoSave: true);
+        });
+
+        var identity = new ClaimsIdentity(
+        [
+            new Claim(AbpClaimTypes.UserId, user.Id.ToString()),
+            new Claim(AbpClaimTypes.UserName, user.UserName),
+            new Claim(AbpClaimTypes.Email, user.Email)
+        ]);
+
+        using var _ = currentPrincipalAccessor.Change(new ClaimsPrincipal(identity));
+
+        await _dietaryPreferenceAppService.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+        {
+            WatchedTerms = ["leche"],
+            ShowAlertsOnScreen = true
+        });
+
+        const string warningBarcode = "3017620422003";
+        const string unverifiableBarcode = "7790000000099";
+
+        _externalClient
+            .GetByBarcodeAsync(warningBarcode)
+            .Returns(new ExternalProductDto
+            {
+                Barcode = warningBarcode,
+                Name = "Nutella",
+                Ingredients = "Azúcar, aceite de palma, avellanas, leche descremada en polvo",
+                Allergens = "en:milk"
+            });
+
+        _externalClient
+            .SearchByTextAsync("leche", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount)
+            .Returns(new PagedResultDto<ExternalProductDto>(
+                2,
+                [
+                    new ExternalProductDto
+                    {
+                        Barcode = warningBarcode,
+                        Name = "Nutella",
+                        Ingredients = "Leche en polvo",
+                        Allergens = "en:milk"
+                    },
+                    new ExternalProductDto
+                    {
+                        Barcode = unverifiableBarcode,
+                        Name = "Producto sin ingredientes",
+                        Ingredients = null,
+                        Allergens = null
+                    }
+                ]));
+
+        // Act
+        var barcodeResult = await _catalogAppService.GetByBarcodeAsync(new GetExternalProductByBarcodeDto
+        {
+            Barcode = $"  {warningBarcode}  "
+        });
+        var searchResult = await _catalogAppService.SearchAsync(new SearchExternalProductsDto
+        {
+            Query = "leche"
+        });
+
+        // Assert
+        barcodeResult.Status.ShouldBe(ExternalProductQueryStatus.Found);
+        barcodeResult.Product.ShouldNotBeNull();
+        barcodeResult.Product.DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
+        barcodeResult.Product.DietaryEvaluation.MatchedTerms.ShouldContain("leche");
+        barcodeResult.Product.DietaryEvaluation.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+
+        searchResult.Status.ShouldBe(ExternalProductQueryStatus.Found);
+        var warningItem = searchResult.Results.Items.Single(x => x.Barcode == warningBarcode);
+        warningItem.DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
+        warningItem.DietaryEvaluation.MatchedTerms.ShouldContain("leche");
+
+        var unverifiableItem = searchResult.Results.Items.Single(x => x.Barcode == unverifiableBarcode);
+        unverifiableItem.DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
+        unverifiableItem.DietaryEvaluation.MatchedTerms.ShouldBeEmpty();
     }
 }

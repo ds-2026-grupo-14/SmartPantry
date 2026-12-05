@@ -100,7 +100,7 @@
               <dd class="col-sm-7 mb-0">
                 @if (validNovaGroup(); as nova) {
                   <span class="badge" [class]="novaGroupBadgeClass(nova)">
-                    NOVA {{ nova }}
+                    {{ '::Catalog:NovaGroup' | abpLocalization }} {{ nova }}
                   </span>
                 } @else {
                   <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
@@ -110,24 +110,20 @@
           </div>
         </div>
 
-        <!-- Evaluación alimentaria (4 estados) -->
-        <div class="alert mb-0" [class]="dietaryAlertClass()" role="status">
-          <div class="fw-semibold small">
-            {{ dietaryStatusKey() | abpLocalization }}
-          </div>
-          @if (hasText(item.dietaryEvaluation?.informationalMessage)) {
-            <p class="mb-0 mt-1 small">
-              {{ item.dietaryEvaluation?.informationalMessage }}
-            </p>
-          }
-          @if ((item.dietaryEvaluation?.matchedTerms?.length ?? 0) > 0) {
-            <div class="d-flex flex-wrap gap-1 mt-2">
-              @for (term of item.dietaryEvaluation?.matchedTerms ?? []; track term) {
-                <span class="badge text-bg-dark">{{ term }}</span>
-              }
+        <!-- Evaluación alimentaria compartida (Bloque 2 / RF-12) -->
+        @if (dietaryStatus() !== DietaryVerificationStatus.NotConfigured) {
+          <app-dietary-alert
+            [status]="dietaryStatus()"
+            [matchedTerms]="item.dietaryEvaluation?.matchedTerms ?? []"
+            [informationalMessage]="item.dietaryEvaluation?.informationalMessage"
+          />
+        } @else {
+          <div class="alert alert-light border text-muted mb-0" role="status">
+            <div class="fw-semibold small">
+              {{ '::Catalog:DietaryStatus:NotConfigured' | abpLocalization }}
             </div>
-          }
-        </div>
+          </div>
+        }
 
         <!-- Composición: Ingredientes y Alérgenos -->
         <div class="row g-3">

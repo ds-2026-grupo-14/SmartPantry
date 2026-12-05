@@ -229,7 +229,7 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             NutriScore = NormalizeNutriScore(source.NutriScoreGrade),
             NovaGroup = ParseNovaGroup(source.NovaGroup),
             InternalProductId = null,
-            DietaryEvaluation = new ExternalProductCatalog.DietaryEvaluationDto
+            DietaryEvaluation = new DietaryEvaluationDto
             {
                 VerificationStatus = DietaryVerificationStatus.NotConfigured
             }

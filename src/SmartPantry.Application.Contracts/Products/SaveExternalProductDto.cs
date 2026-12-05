@@ -62,12 +62,12 @@ internal static class ProductDtoValidation
 
         var normalized = imageUrl.Trim();
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            uri.Scheme != Uri.UriSchemeHttps)
         {
             var localizer = validationContext?.GetService(typeof(IStringLocalizer<SmartPantryResource>))
                 as IStringLocalizer<SmartPantryResource>;
             var message = localizer?["Product:Validation:InvalidImageUrl"].Value
-                ?? "The image URL must be a valid absolute URI using http or https.";
+                ?? "The image URL must be a valid absolute URI using https.";
 
             yield return new ValidationResult(
                 message,

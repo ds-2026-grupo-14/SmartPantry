@@ -5,30 +5,39 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Localization;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Shouldly;
+using SmartPantry.Localization;
+using SmartPantry.Pantry;
 using SmartPantry.Preferences;
 using SmartPantry.Products;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Threading;
+using Volo.Abp.Users;
 using Xunit;
 
 namespace SmartPantry.ExternalProductCatalog;
 
 public class ExternalProductCatalogAppServiceTests
 {
+    private readonly Guid _currentUserId = Guid.NewGuid();
     private readonly IExternalProductCatalogAppService _appService;
     private readonly IExternalProductCatalogClient _mockExternalClient;
     private readonly IRepository<Product, Guid> _mockProductRepository;
+    private readonly IRepository<UserDietaryPreference, Guid> _mockPreferenceRepository;
     private readonly ICancellationTokenProvider _mockCancellationTokenProvider;
     private readonly List<Product> _seededProducts = [];
+    private UserDietaryPreference? _currentUserPreference;
 
     public ExternalProductCatalogAppServiceTests()
     {
         _mockExternalClient = Substitute.For<IExternalProductCatalogClient>();
         _mockProductRepository = Substitute.For<IRepository<Product, Guid>>();
+        _mockPreferenceRepository = Substitute.For<IRepository<UserDietaryPreference, Guid>>();
         _mockCancellationTokenProvider = Substitute.For<ICancellationTokenProvider>();
         _mockCancellationTokenProvider.Token.Returns(CancellationToken.None);
 
@@ -41,10 +50,56 @@ public class ExternalProductCatalogAppServiceTests
                 .Where(callInfo.ArgAt<Expression<Func<Product, bool>>>(0).Compile())
                 .ToList());
 
-        _appService = new ExternalProductCatalogAppService(
+        _mockPreferenceRepository
+            .FindAsync(
+                Arg.Any<Expression<Func<UserDietaryPreference, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                if (_currentUserPreference is null)
+                {
+                    return null;
+                }
+
+                var predicate = callInfo.ArgAt<Expression<Func<UserDietaryPreference, bool>>>(0).Compile();
+                return predicate(_currentUserPreference) ? _currentUserPreference : null;
+            });
+
+        var warningRepository = Substitute.For<IRepository<PantryItemWarning, Guid>>();
+        var dietaryWarningManager = new DietaryWarningManager(warningRepository);
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.IsAuthenticated.Returns(true);
+        currentUser.Id.Returns(_currentUserId);
+
+        var localizer = Substitute.For<IStringLocalizer>();
+        localizer[Arg.Any<string>()].Returns(ci => new LocalizedString(ci.Arg<string>(), ci.Arg<string>()));
+        localizer[Arg.Any<string>(), Arg.Any<object[]>()].Returns(ci =>
+        {
+            var key = ci.ArgAt<string>(0);
+            var args = ci.ArgAt<object[]>(1);
+            return new LocalizedString(key, $"{key}:{string.Join(",", args)}");
+        });
+
+        var localizerFactory = Substitute.For<IStringLocalizerFactory>();
+        localizerFactory.Create(typeof(SmartPantryResource)).Returns(localizer);
+
+        var lazyServiceProvider = Substitute.For<IAbpLazyServiceProvider>();
+        lazyServiceProvider.LazyGetRequiredService<ICurrentUser>().Returns(currentUser);
+        lazyServiceProvider.LazyGetRequiredService<IStringLocalizerFactory>().Returns(localizerFactory);
+
+        var appService = new ExternalProductCatalogAppService(
             _mockExternalClient,
             _mockProductRepository,
-            _mockCancellationTokenProvider);
+            _mockPreferenceRepository,
+            dietaryWarningManager,
+            _mockCancellationTokenProvider)
+        {
+            LazyServiceProvider = lazyServiceProvider
+        };
+
+        _appService = appService;
     }
 
     [Fact]
@@ -386,6 +441,7 @@ public class ExternalProductCatalogAppServiceTests
     [InlineData("1")]
     [InlineData("123456")]
     [InlineData("7790895000997")]
+    [InlineData("  7790895000997  ")]
     [InlineData("12345678901234567890123456789012")]
     public void Should_Accept_Valid_Numeric_Barcodes_Between_1_And_32_Digits(string barcode)
     {
@@ -419,6 +475,85 @@ public class ExternalProductCatalogAppServiceTests
         // Assert
         isValid.ShouldBeFalse();
         validationResults.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Should_Delegate_Dietary_Evaluation_To_DietaryWarningManager_When_Preferences_Are_Configured()
+    {
+        // Arrange
+        _currentUserPreference = new UserDietaryPreference(
+            Guid.NewGuid(),
+            _currentUserId,
+            ["leche", "mani"],
+            showAlertsOnScreen: true);
+
+        var items = new List<ExternalProductDto>
+        {
+            new()
+            {
+                Barcode = "3017620422003",
+                Name = "Crema de avellanas",
+                Ingredients = "Azúcar, aceite de palma, avellanas, leche descremada en polvo",
+                Allergens = "en:milk, en:nuts"
+            },
+            new()
+            {
+                Barcode = "7790000000002",
+                Name = "Producto sin datos",
+                Ingredients = null,
+                Allergens = null
+            },
+            new()
+            {
+                Barcode = "7790000000003",
+                Name = "Agua mineral",
+                Ingredients = "Agua mineral natural",
+                Allergens = "Ninguno"
+            }
+        };
+
+        _mockExternalClient
+            .SearchByTextAsync("crema", 0, ExternalCatalogConsts.DefaultSearchMaxResultCount, Arg.Any<CancellationToken>())
+            .Returns(new PagedResultDto<ExternalProductDto>(3, items));
+
+        // Act
+        var result = await _appService.SearchAsync(new SearchExternalProductsDto { Query = "crema" });
+
+        // Assert
+        result.Status.ShouldBe(ExternalProductQueryStatus.Found);
+        result.Results.Items[0].DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Warning);
+        result.Results.Items[0].DietaryEvaluation.MatchedTerms.ShouldContain("leche");
+        result.Results.Items[0].DietaryEvaluation.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+
+        result.Results.Items[1].DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
+        result.Results.Items[1].DietaryEvaluation.MatchedTerms.ShouldBeEmpty();
+        result.Results.Items[1].DietaryEvaluation.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+
+        result.Results.Items[2].DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Compatible);
+        result.Results.Items[2].DietaryEvaluation.MatchedTerms.ShouldBeEmpty();
+        result.Results.Items[2].DietaryEvaluation.InformationalMessage.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void Should_Return_Localized_Validation_Message_On_SearchExternalProductsDto()
+    {
+        // Arrange
+        var localizer = Substitute.For<IStringLocalizer<SmartPantryResource>>();
+        localizer["Catalog:Validation:QueryMinLength"]
+            .Returns(new LocalizedString("Catalog:Validation:QueryMinLength", "Ingrese al menos 2 caracteres para buscar."));
+
+        var serviceProvider = Substitute.For<IServiceProvider>();
+        serviceProvider.GetService(typeof(IStringLocalizer<SmartPantryResource>)).Returns(localizer);
+
+        var dto = new SearchExternalProductsDto { Query = " a " };
+        var results = new List<ValidationResult>();
+
+        // Act
+        var isValid = Validator.TryValidateObject(dto, new ValidationContext(dto, serviceProvider, null), results, validateAllProperties: true);
+
+        // Assert
+        isValid.ShouldBeFalse();
+        results.ShouldContain(r => r.ErrorMessage == "Ingrese al menos 2 caracteres para buscar.");
     }
 }
 

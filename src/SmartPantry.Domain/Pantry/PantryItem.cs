@@ -12,9 +12,8 @@ public class PantryItem : AuditedAggregateRoot<Guid>
     public DateTime? ExpirationDate { get; private set; }
     public decimal? Quantity { get; private set; }
     public string? Unit { get; private set; }
-    public string? PrivateNotes { get; private set; }
 
-    // Parameterless constructor required by Entity Framework Core
+    // Constructor sin parámetros requerido por Entity Framework Core
     protected PantryItem()
     {
     }
@@ -26,65 +25,37 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         DateTime? expirationDate = null,
         PantryItemState state = PantryItemState.Active,
         decimal? quantity = null,
-        string? unit = null,
-        string? privateNotes = null) : base(id)
+        string? unit = null) : base(id)
     {
+        UserId = Check.NotNull(userId, nameof(userId));
         if (userId == Guid.Empty)
         {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidUserId);
+            throw new BusinessException("SmartPantry:PantryItem:InvalidUserId", "El UserId no puede ser vacío.");
         }
 
+        ProductId = Check.NotNull(productId, nameof(productId));
         if (productId == Guid.Empty)
         {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidProductId);
+            throw new BusinessException("SmartPantry:PantryItem:InvalidProductId", "El ProductId no puede ser vacío.");
         }
 
-        if (!Enum.IsDefined(typeof(PantryItemState), state))
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidState);
-        }
-
-        UserId = userId;
-        ProductId = productId;
+        ExpirationDate = expirationDate;
         State = state;
-        SetExpirationDate(expirationDate);
         SetQuantity(quantity);
         SetUnit(unit);
-        SetPrivateNotes(privateNotes);
     }
 
     public void SetExpirationDate(DateTime? expirationDate)
     {
-        if (!expirationDate.HasValue)
-        {
-            ExpirationDate = null;
-            return;
-        }
-
-        var date = expirationDate.Value;
-        if (date.Year < PantryConsts.MinExpirationYear || date.Year > PantryConsts.MaxExpirationYear)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidExpirationDate);
-        }
-
-        ExpirationDate = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+        ExpirationDate = expirationDate;
     }
 
     public void SetQuantity(decimal? quantity)
     {
-        if (quantity.HasValue)
+        if (quantity.HasValue && quantity.Value < 0)
         {
-            if (quantity.Value < 0)
-            {
-                throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemNegativeQuantity);
-            }
-
-            if (quantity.Value > PantryConsts.MaxQuantity)
-            {
-                throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemQuantityTooLarge);
-            }
+            throw new BusinessException("SmartPantry:PantryItem:NegativeQuantity", "La cantidad no puede ser negativa.");
         }
-
         Quantity = quantity;
     }
 
@@ -93,50 +64,18 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         var normalized = unit?.Trim();
         if (!string.IsNullOrEmpty(normalized) && normalized.Length > PantryConsts.MaxUnitLength)
         {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemUnitTooLong);
+            throw new BusinessException("SmartPantry:PantryItem:UnitTooLong", $"La unidad no puede superar los {PantryConsts.MaxUnitLength} caracteres.");
         }
-
         Unit = string.IsNullOrEmpty(normalized) ? null : normalized;
-    }
-
-    public void SetPrivateNotes(string? notes)
-    {
-        var normalized = notes?.Trim();
-        if (!string.IsNullOrEmpty(normalized) && normalized.Length > PantryConsts.MaxPrivateNotesLength)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemNotesTooLong);
-        }
-
-        PrivateNotes = string.IsNullOrEmpty(normalized) ? null : normalized;
     }
 
     public void Consume()
     {
-        if (State == PantryItemState.Consumed)
-        {
-            return;
-        }
-
-        if (State == PantryItemState.Discarded)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidStateTransition);
-        }
-
         State = PantryItemState.Consumed;
     }
 
     public void Discard()
     {
-        if (State == PantryItemState.Discarded)
-        {
-            return;
-        }
-
-        if (State == PantryItemState.Consumed)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemInvalidStateTransition);
-        }
-
         State = PantryItemState.Discarded;
     }
 

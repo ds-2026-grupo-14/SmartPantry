@@ -38,6 +38,7 @@ export const appConfig: ApplicationConfig = {
     provideSideMenuLayout(),
     provideLogo(withEnvironmentOptions(environment)),
     provideAccountConfig(),
+    provideTenantManagementConfig(),
     provideAbpThemeShared(),
   ]
 };

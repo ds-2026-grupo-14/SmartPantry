@@ -68,7 +68,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 
 - [x] **B1-T07 — Pantalla `CatalogComponent` y Modal de Detalle Nutricional (`RF-05` a `RF-09`)**
   - **Acción:** Construir `CatalogComponent` standalone con pestañas/modo dual (búsqueda por código de barras y búsqueda por texto paginada con `ngb-pagination`), los 4 estados visuales (`loading`, `error` con `retry()`, `empty`, `results`), componente `<app-medical-disclaimer>`, vista/modal de detalle mostrando imagen, marca, categorías, ingredientes, alérgenos, badges Nutri-Score/NOVA, textos explícitos ante datos ausentes (`RF-09`) y botón *"Guardar en catálogo interno"* (`saveFromExternal`).
-  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server. *(Nota de integración: implementado con `MedicalDisclaimerComponent`, `ProductDetailModalComponent`, `catalog.helpers.ts`, input condicional de nombre cuando `product.name` es `null` y 4 claves bilingües adicionales validadas en `CatalogLocalizationTests`; pendiente verificación E2E manual con servidor levantado y suite `catalog.component.spec.ts` en `B1-T08`)*
+  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server. *(Nota de integración: implementado con `MedicalDisclaimerComponent`, `ProductDetailModalComponent`, `<app-dietary-alert>`, `catalog.helpers.ts`, input condicional de nombre cuando `product.name` es `null` y claves bilingües validadas en `CatalogLocalizationTests`)*
 
 - [x] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
   - **Acción:** Crear `catalog.component.spec.ts` simulando `ExternalProductCatalogService` y `ProductService` para validar búsqueda por código, búsqueda paginada, producto no encontrado (`NotFound`), error de cuota (`RateLimitExceeded`), datos incompletos (`null`) y guardado interno.
@@ -116,15 +116,15 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 **Documentos rectores:** `docs/02_data_models_and_schemas.md` (§3.2, §3.3), `docs/03_business_rules_and_workflows.md` (`BR-003`, `BR-006`, `BR-007`, `BR-009`), `docs/04_api_contracts_and_integrations.md` (§2.4).
 
 ### Backlog Secuencial del Bloque 3
-- [x] **B3-T01 — Extensión de `PantryItem` con `PrivateNotes` (`RF-14`, `BR-009`)**
+- [ ] **B3-T01 — Extensión de `PantryItem` con `PrivateNotes` (`RF-14`, `BR-009`)**
   - **Acción:** Agregar `MaxPrivateNotesLength = 500` en `PantryConsts.cs` y la propiedad `PrivateNotes` con método `SetPrivateNotes(string? notes)` en `PantryItem.cs` (trim automático, blanco -> `null`, excepción `SmartPantry:PantryItem:NotesTooLong` si supera 500 caracteres).
   - **Criterio de cierre:** Pruebas unitarias en `PantryItemDomainTests.cs` validando normalización y límite de 500 caracteres.
 
-- [x] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
+- [ ] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
   - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración `AddPantryItemPrivateNotesAndIndexes` y ejecutar `DbMigrator`.
   - **Criterio de cierre:** Migración aplicada limpia en SQL Server y tests EF Core SQLite.
 
-- [x] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
+- [ ] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
   - **Acción:** Extender `CreatePantryItemDto` y `UpdatePantryItemDto` con `PrivateNotes`, y `PantryItemDto` con `PrivateNotes`, `IsExpired`, `IsExpiringSoon` y `List<PantryWarningDto> ActiveWarnings`. En `GetListAsync` y `GetAsync`, cruzar en lote con `AppPantryItemWarnings` (`IsActive == true`) y calcular banderas de vencimiento usando `PantryExpirationManager`. Sincronizar inmediatamente la alerta de vencimiento al ejecutar `CreateAsync`, `UpdateAsync` y `ConsumeAsync`.
   - **Criterio de cierre:** Tests unitarios y de integración en `PantryAppServiceTests.cs` y `EfCorePantryAppServiceTests.cs` comprobando persistencia de nota privada, rechazo `403 Forbidden` desde otro usuario (`BR-003`) y actualización inmediata de `ActiveWarnings`.
 

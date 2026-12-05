@@ -11,7 +11,7 @@ public class PantryItemWarning : AuditedAggregateRoot<Guid>
     public string Message { get; private set; } = string.Empty;
     public bool IsActive { get; private set; } = true;
 
-    // Parameterless constructor required by Entity Framework Core
+    // Constructor sin parámetros requerido por Entity Framework Core
     protected PantryItemWarning()
     {
     }
@@ -23,34 +23,20 @@ public class PantryItemWarning : AuditedAggregateRoot<Guid>
         string message,
         bool isActive = true) : base(id)
     {
+        PantryItemId = Check.NotNull(pantryItemId, nameof(pantryItemId));
         if (pantryItemId == Guid.Empty)
         {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidPantryItemId);
+            throw new BusinessException("SmartPantry:PantryItemWarning:InvalidPantryItemId", "El PantryItemId no puede ser vacío.");
         }
 
-        var normalizedWarningType = warningType?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedWarningType) ||
-            normalizedWarningType.Length > PantryWarningConsts.MaxWarningTypeLength)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidType);
-        }
-
-        PantryItemId = pantryItemId;
-        WarningType = normalizedWarningType;
-        UpdateMessage(message);
+        WarningType = Check.NotNullOrWhiteSpace(warningType, nameof(warningType), PantryWarningConsts.MaxWarningTypeLength);
+        Message = Check.NotNullOrWhiteSpace(message, nameof(message), PantryWarningConsts.MaxMessageLength);
         IsActive = isActive;
     }
 
     public void UpdateMessage(string message)
     {
-        var normalizedMessage = message?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedMessage) ||
-            normalizedMessage.Length > PantryWarningConsts.MaxMessageLength)
-        {
-            throw new BusinessException(SmartPantryDomainErrorCodes.PantryItemWarningInvalidMessage);
-        }
-
-        Message = normalizedMessage;
+        Message = Check.NotNullOrWhiteSpace(message, nameof(message), PantryWarningConsts.MaxMessageLength);
     }
 
     public void Deactivate()

@@ -1,4 +1,5 @@
 using System;
+using SmartPantry.Preferences;
 
 namespace SmartPantry.ExternalProductCatalog;
 

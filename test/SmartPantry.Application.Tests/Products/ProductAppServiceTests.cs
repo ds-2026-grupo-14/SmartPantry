@@ -319,6 +319,7 @@ public abstract class ProductAppServiceTests<TStartupModule> : SmartPantryApplic
     [InlineData(ItemCategory.Undefined, null, null, null)]
     [InlineData(ItemCategory.Snacks, "Z", null, null)]
     [InlineData(ItemCategory.Snacks, null, 5, null)]
+    [InlineData(ItemCategory.Snacks, null, null, "http://example.com/img.jpg")]
     [InlineData(ItemCategory.Snacks, null, null, "ftp://example.com/img.jpg")]
     [InlineData(ItemCategory.Snacks, null, null, "not-a-url")]
     public async Task Should_Reject_Invalid_Dto_Fields_On_SaveFromExternalAsync(

@@ -12,13 +12,13 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { NgbModalOptions } from '@ng-bootstrap/ng-bootstrap';
 import { ExternalProductDto } from '../../proxy/external-product-catalog';
+import { DietaryVerificationStatus } from '../../proxy/preferences';
 import { ItemCategory, SaveExternalProductDto } from '../../proxy/products';
+import { DietaryAlertComponent } from '../../shared/components/dietary-alert/dietary-alert.component';
 import { MedicalDisclaimerComponent } from '../../shared/components/medical-disclaimer/medical-disclaimer.component';
 import {
   MAX_PRODUCT_NAME_LENGTH,
   SELECTABLE_ITEM_CATEGORIES,
-  getDietaryAlertClass,
-  getDietaryStatusLocalizationKey,
   getNormalizedNutriScore,
   getNovaGroupBadgeClass,
   getNutriScoreBadgeClass,
@@ -44,10 +44,12 @@ export interface SaveCatalogProductForm {
     LocalizationPipe,
     ModalComponent,
     ModalCloseDirective,
+    DietaryAlertComponent,
     MedicalDisclaimerComponent,
   ],
 })
 export class ProductDetailModalComponent {
+  readonly DietaryVerificationStatus = DietaryVerificationStatus;
   readonly product = input<ExternalProductDto | null>(null);
   readonly visible = input<boolean>(false);
   readonly isSaving = input<boolean>(false);
@@ -75,6 +77,11 @@ export class ProductDetailModalComponent {
     getNormalizedNutriScore(this.product()?.nutriScore),
   );
   readonly validNovaGroup = computed(() => getValidNovaGroup(this.product()?.novaGroup));
+  readonly dietaryStatus = computed(
+    () =>
+      this.product()?.dietaryEvaluation?.verificationStatus ??
+      DietaryVerificationStatus.NotConfigured,
+  );
 
   readonly saveForm = new FormGroup<SaveCatalogProductForm>({
     category: new FormControl<ItemCategory | null>(null, {
@@ -124,14 +131,6 @@ export class ProductDetailModalComponent {
 
   novaGroupBadgeClass(nova: number | null | undefined): string {
     return getNovaGroupBadgeClass(nova);
-  }
-
-  dietaryStatusKey(): string {
-    return getDietaryStatusLocalizationKey(this.product()?.dietaryEvaluation?.verificationStatus);
-  }
-
-  dietaryAlertClass(): string {
-    return getDietaryAlertClass(this.product()?.dietaryEvaluation?.verificationStatus);
   }
 
   onModalVisibleChange(nextVisible: boolean): void {

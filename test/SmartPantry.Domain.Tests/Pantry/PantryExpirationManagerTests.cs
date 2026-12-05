@@ -4,7 +4,6 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Shouldly;
 using SmartPantry.Products;
@@ -18,14 +17,13 @@ public class PantryExpirationManagerTests
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
     private readonly IRepository<Product, Guid> _productRepository;
     private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
-    private readonly ILogger<PantryExpirationManager> _logger;
     private readonly PantryExpirationManager _manager;
 
     private readonly List<PantryItem> _pantryItemsDb = new();
     private readonly List<Product> _productsDb = new();
     private readonly List<PantryItemWarning> _warningsDb = new();
 
-    private readonly DateTime _referenceDate = new(2026, 10, 15);
+    private readonly DateTime _referenceDate = new(2026, 10, 15); // Fecha local controlada
     private readonly Guid _userId = Guid.NewGuid();
 
     public PantryExpirationManagerTests()
@@ -33,14 +31,10 @@ public class PantryExpirationManagerTests
         _pantryItemRepository = Substitute.For<IRepository<PantryItem, Guid>>();
         _productRepository = Substitute.For<IRepository<Product, Guid>>();
         _warningRepository = Substitute.For<IRepository<PantryItemWarning, Guid>>();
-        _logger = Substitute.For<ILogger<PantryExpirationManager>>();
 
-        _pantryItemRepository.GetListAsync(Arg.Any<Expression<Func<PantryItem, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
-            {
-                var expr = callInfo.Arg<Expression<Func<PantryItem, bool>>>().Compile();
-                return Task.FromResult(_pantryItemsDb.Where(expr).ToList());
-            });
+        // Configuración de lecturas sobre listas en memoria
+        _pantryItemRepository.GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(_pantryItemsDb.ToList()));
 
         _productRepository.GetListAsync(Arg.Any<Expression<Func<Product, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
@@ -56,13 +50,7 @@ public class PantryExpirationManagerTests
                 return Task.FromResult(_warningsDb.Where(expr).ToList());
             });
 
-        _warningRepository.FindAsync(Arg.Any<Expression<Func<PantryItemWarning, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
-            {
-                var expr = callInfo.Arg<Expression<Func<PantryItemWarning, bool>>>().Compile();
-                return Task.FromResult(_warningsDb.FirstOrDefault(expr));
-            });
-
+        // Configuración de inserciones y actualizaciones en memoria
         _warningRepository.InsertAsync(Arg.Any<PantryItemWarning>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
@@ -83,34 +71,10 @@ public class PantryExpirationManagerTests
                 return Task.FromResult(entity);
             });
 
-        _warningRepository.InsertManyAsync(Arg.Any<IEnumerable<PantryItemWarning>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
-            {
-                var entities = callInfo.Arg<IEnumerable<PantryItemWarning>>();
-                _warningsDb.AddRange(entities);
-                return Task.CompletedTask;
-            });
-
-        _warningRepository.UpdateManyAsync(Arg.Any<IEnumerable<PantryItemWarning>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
-            {
-                var entities = callInfo.Arg<IEnumerable<PantryItemWarning>>();
-                foreach (var entity in entities)
-                {
-                    var index = _warningsDb.FindIndex(w => w.Id == entity.Id);
-                    if (index >= 0)
-                    {
-                        _warningsDb[index] = entity;
-                    }
-                }
-                return Task.CompletedTask;
-            });
-
         _manager = new PantryExpirationManager(
             _pantryItemRepository,
             _productRepository,
-            _warningRepository,
-            logger: _logger);
+            _warningRepository);
     }
 
     private Product CreateProduct(ItemCategory category = ItemCategory.Dairy)
@@ -238,21 +202,22 @@ public class PantryExpirationManagerTests
     public async Task Should_Deactivate_Warning_When_Consumed_Or_Discarded()
     {
         var product = CreateProduct(ItemCategory.Dairy);
-        var consumedItem = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
-        var discardedItem = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
+        var item = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
 
         await _manager.ProcessExpirationsAsync(_referenceDate);
-        _warningsDb.Count.ShouldBe(2);
-        _warningsDb.All(w => w.IsActive).ShouldBeTrue();
+        _warningsDb[0].IsActive.ShouldBeTrue();
 
-        // Consumed deactivates warning while preserving row
-        consumedItem.Consume();
-        // Discarded deactivates warning while preserving row
-        discardedItem.Discard();
+        // Se marca como Consumed (RN-6: se conserva el registro pero desactiva la advertencia)
+        item.Consume();
         await _manager.ProcessExpirationsAsync(_referenceDate);
 
-        _warningsDb.Count.ShouldBe(2);
-        _warningsDb.All(w => !w.IsActive).ShouldBeTrue();
+        _warningsDb.Count.ShouldBe(1);
+        _warningsDb[0].IsActive.ShouldBeFalse();
+
+        // Si pasa a Discarded, continúa inactiva
+        item.Discard();
+        await _manager.ProcessExpirationsAsync(_referenceDate);
+        _warningsDb[0].IsActive.ShouldBeFalse();
     }
 
     [Fact]
@@ -322,60 +287,5 @@ public class PantryExpirationManagerTests
         count.ShouldBe(1);
         _warningsDb.Count.ShouldBe(1);
         _warningsDb[0].PantryItemId.ShouldBe(dryItem.Id);
-    }
-
-    [Fact]
-    public async Task Should_Use_Batch_Operations_And_Log_Warning_When_Product_Is_Missing()
-    {
-        var missingProductId = Guid.NewGuid();
-        var item = CreatePantryItem(missingProductId, _referenceDate.AddDays(2));
-
-        var count = await _manager.ProcessExpirationsAsync(_referenceDate);
-
-        count.ShouldBe(1);
-        _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].PantryItemId.ShouldBe(item.Id);
-
-        await _warningRepository.Received(1)
-            .InsertManyAsync(Arg.Any<IEnumerable<PantryItemWarning>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
-
-        _logger.ReceivedWithAnyArgs(1).Log(
-            LogLevel.Warning,
-            default,
-            Arg.Any<object>(),
-            null,
-            Arg.Any<Func<object, Exception?, string>>());
-    }
-
-    [Fact]
-    public async Task Should_Sync_Single_Item_Expiration_Warning_Immediately()
-    {
-        var product = CreateProduct(ItemCategory.Dairy);
-        var item = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
-
-        // 1. Expiring soon -> inserts active warning
-        var evalSoon = await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate);
-        evalSoon.IsExpired.ShouldBeFalse();
-        evalSoon.IsExpiringSoon.ShouldBeTrue();
-        _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].IsActive.ShouldBeTrue();
-        _warningsDb[0].Message.ShouldContain("Próximo a vencer el");
-
-        // 2. Changed to expired -> updates existing warning
-        item.SetExpirationDate(_referenceDate.AddDays(-1));
-        var evalExpired = await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate);
-        evalExpired.IsExpired.ShouldBeTrue();
-        evalExpired.IsExpiringSoon.ShouldBeFalse();
-        _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].IsActive.ShouldBeTrue();
-        _warningsDb[0].Message.ShouldContain("Vencido el");
-
-        // 3. Consumed -> deactivates warning immediately
-        item.Consume();
-        var evalConsumed = await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate);
-        evalConsumed.IsExpired.ShouldBeFalse();
-        evalConsumed.IsExpiringSoon.ShouldBeFalse();
-        _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].IsActive.ShouldBeFalse();
     }
 }

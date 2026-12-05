@@ -241,12 +241,12 @@
                 <div class="d-flex flex-wrap gap-1 mt-1">
                   @if (normalizedNutriScore(product.nutriScore); as score) {
                     <span class="badge" [class]="nutriScoreBadgeClass(score)">
-                      Nutri-Score {{ score }}
+                      {{ '::Catalog:NutriScore' | abpLocalization }} {{ score }}
                     </span>
                   }
                   @if (validNovaGroup(product.novaGroup); as nova) {
                     <span class="badge" [class]="novaGroupBadgeClass(nova)">
-                      NOVA {{ nova }}
+                      {{ '::Catalog:NovaGroup' | abpLocalization }} {{ nova }}
                     </span>
                   }
                   @if (hasText(product.internalProductId)) {

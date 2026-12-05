@@ -38,7 +38,7 @@ public class ExpirationWarningWorker : AsyncPeriodicBackgroundWorkerBase
                     referenceLocalDate: null, 
                     cancellationToken: workerContext.CancellationToken);
                     
-                await uow.CompleteAsync(workerContext.CancellationToken);
+                await uow.CompleteAsync();
                 
                 Logger.LogInformation("ExpirationWarningWorker completed successfully. Processed warnings: {Count}", processedCount);
             }

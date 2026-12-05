@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Volo.Abp.Application.Dtos;
 
 namespace SmartPantry.Pantry;
@@ -13,8 +12,4 @@ public class PantryItemDto : AuditedEntityDto<Guid>
     public string? Unit { get; set; }
     public DateTime? ExpirationDate { get; set; }
     public PantryItemState State { get; set; }
-    public string? PrivateNotes { get; set; }
-    public bool IsExpired { get; set; }
-    public bool IsExpiringSoon { get; set; }
-    public List<PantryWarningDto> ActiveWarnings { get; set; } = new();
 }

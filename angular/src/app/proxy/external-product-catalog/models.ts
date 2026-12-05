@@ -1,12 +1,6 @@
-import type { DietaryVerificationStatus } from '../preferences/dietary-verification-status.enum';
+import type { DietaryEvaluationDto } from '../preferences/models';
 import type { ExternalProductQueryStatus } from './external-product-query-status.enum';
 import type { PagedResultDto } from '@abp/ng.core';
-
-export interface DietaryEvaluationDto {
-  verificationStatus?: DietaryVerificationStatus;
-  matchedTerms?: string[];
-  informationalMessage?: string | null;
-}
 
 export interface ExternalProductDto {
   barcode?: string;

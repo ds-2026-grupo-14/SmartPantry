@@ -239,7 +239,7 @@ public abstract class ProductDomainTests<TStartupModule> : SmartPantryDomainTest
             ingredients: "Leche descremada, fermentos",
             allergens: "Lactosa",
             externalCategories: "  Postres, Yogures  ",
-            imageUrl: "  http://images.openfoodfacts.org/front2.jpg  ",
+            imageUrl: "  https://images.openfoodfacts.org/front2.jpg  ",
             nutriScore: "  a  ",
             novaGroup: 1
         );
@@ -247,7 +247,7 @@ public abstract class ProductDomainTests<TStartupModule> : SmartPantryDomainTest
         // Assert update
         product.Name.ShouldBe("Yogur Firme Descremado");
         product.ExternalCategories.ShouldBe("Postres, Yogures");
-        product.ImageUrl.ShouldBe("http://images.openfoodfacts.org/front2.jpg");
+        product.ImageUrl.ShouldBe("https://images.openfoodfacts.org/front2.jpg");
         product.NutriScore.ShouldBe("A");
         product.NovaGroup.ShouldBe(1);
     }
@@ -374,6 +374,7 @@ public abstract class ProductDomainTests<TStartupModule> : SmartPantryDomainTest
     }
 
     [Theory]
+    [InlineData("http://example.com/image.jpg")]
     [InlineData("ftp://example.com/image.jpg")]
     [InlineData("not-a-valid-uri")]
     [InlineData("file:///C:/local/image.jpg")]

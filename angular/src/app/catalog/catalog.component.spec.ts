@@ -26,6 +26,7 @@ import {
 } from '../proxy/external-product-catalog';
 import { DietaryVerificationStatus } from '../proxy/preferences';
 import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
+import { DietaryAlertComponent } from '../shared/components/dietary-alert/dietary-alert.component';
 import { MedicalDisclaimerComponent } from '../shared/components/medical-disclaimer/medical-disclaimer.component';
 import { CatalogComponent } from './catalog.component';
 import { ProductDetailModalComponent } from './product-detail-modal/product-detail-modal.component';
@@ -199,6 +200,10 @@ describe('CatalogComponent (B1-T08)', () => {
         remove: { imports: [LocalizationPipe] },
         add: { imports: [MockLocalizationPipe] },
       })
+      .overrideComponent(DietaryAlertComponent, {
+        remove: { imports: [LocalizationPipe] },
+        add: { imports: [MockLocalizationPipe] },
+      })
       .overrideComponent(ProductDetailModalComponent, {
         remove: { imports: [LocalizationPipe, ModalComponent, ModalCloseDirective] },
         add: { imports: [MockLocalizationPipe, MockModalComponent, MockModalCloseDirective] },
@@ -260,8 +265,8 @@ describe('CatalogComponent (B1-T08)', () => {
     expect(cards[0].textContent).toContain('La Serenisima');
     expect(cards[0].textContent).toContain('1 L');
     expect(cards[0].textContent).toContain('7790895000997');
-    expect(cards[0].textContent).toContain('Nutri-Score B');
-    expect(cards[0].textContent).toContain('NOVA 1');
+    expect(cards[0].textContent).toContain('::Catalog:NutriScore B');
+    expect(cards[0].textContent).toContain('::Catalog:NovaGroup 1');
 
     const detailBtn = cards[0].querySelector<HTMLButtonElement>('button.btn-outline-primary');
     expect(detailBtn).not.toBeNull();
@@ -731,7 +736,8 @@ describe('CatalogComponent (B1-T08)', () => {
     fixture.detectChanges();
 
     const modal = (fixture.nativeElement as HTMLElement).querySelector('.mock-modal');
-    expect(modal?.textContent).toContain('::Catalog:DietaryStatus:Warning');
+    expect(modal?.querySelector('app-dietary-alert')).not.toBeNull();
+    expect(modal?.textContent).toContain('::DietaryAlert:WarningTitle');
     expect(modal?.textContent).toContain('Contains watched terms');
     expect(modal?.textContent).toContain('milk');
     expect(modal?.textContent).toContain('lactose');

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Localization;
+using SmartPantry.Localization;
 
 namespace SmartPantry.ExternalProductCatalog;
 
@@ -18,12 +20,21 @@ public class SearchExternalProductsDto : IValidatableObject
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         var trimmedLength = Query?.Trim().Length ?? 0;
-        if (trimmedLength < ExternalCatalogConsts.MinSearchQueryLength ||
-            trimmedLength > ExternalCatalogConsts.MaxSearchQueryLength)
+        if (trimmedLength < ExternalCatalogConsts.MinSearchQueryLength)
         {
-            yield return new ValidationResult(
-                $"The field {nameof(Query)} must be a string with a trimmed length between {ExternalCatalogConsts.MinSearchQueryLength} and {ExternalCatalogConsts.MaxSearchQueryLength}.",
-                [nameof(Query)]);
+            var localizer = validationContext?.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+                as IStringLocalizer<SmartPantryResource>;
+            var message = localizer?["Catalog:Validation:QueryMinLength"].Value
+                ?? $"Enter at least {ExternalCatalogConsts.MinSearchQueryLength} characters to search.";
+            yield return new ValidationResult(message, [nameof(Query)]);
+        }
+        else if (trimmedLength > ExternalCatalogConsts.MaxSearchQueryLength)
+        {
+            var localizer = validationContext?.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+                as IStringLocalizer<SmartPantryResource>;
+            var message = localizer?["Catalog:Validation:QueryMaxLength"].Value
+                ?? $"Search term cannot exceed {ExternalCatalogConsts.MaxSearchQueryLength} characters.";
+            yield return new ValidationResult(message, [nameof(Query)]);
         }
     }
 }

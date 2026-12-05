@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -323,14 +324,20 @@ public class OpenFoodFactsProductCatalogClientTests
             }
         });
 
-        var handler = new StubHttpMessageHandler((request, ct) =>
+        string? capturedRequestBody = null;
+        var handler = new StubHttpMessageHandler(async (request, ct) =>
         {
             capturedRequests.Add(request);
             observedToken = ct;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            if (request.Content is not null)
+            {
+                capturedRequestBody = await request.Content.ReadAsStringAsync(ct);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
-            });
+            };
         });
 
         var client = CreateClient(handler);
@@ -343,6 +350,21 @@ public class OpenFoodFactsProductCatalogClientTests
         capturedRequests.Count.ShouldBe(1);
         capturedRequests[0].Method.ShouldBe(HttpMethod.Post);
         capturedRequests[0].RequestUri.ShouldBe(new Uri("https://search.openfoodfacts.org/search"));
+
+        capturedRequestBody.ShouldNotBeNullOrWhiteSpace();
+        using (var requestJson = JsonDocument.Parse(capturedRequestBody!))
+        {
+            var root = requestJson.RootElement;
+            root.GetProperty("q").GetString().ShouldBe("yogurt");
+            root.GetProperty("page").GetInt32().ShouldBe(2);
+            root.GetProperty("page_size").GetInt32().ShouldBe(10);
+            var fields = root.GetProperty("fields").EnumerateArray().Select(x => x.GetString()).ToList();
+            fields.ShouldContain("code");
+            fields.ShouldContain("product_name");
+            fields.ShouldContain("image_front_url");
+            fields.ShouldContain("nutriscore_grade");
+            fields.ShouldContain("nova_group");
+        }
 
         result.TotalCount.ShouldBe(15);
         result.Items.Count.ShouldBe(1);

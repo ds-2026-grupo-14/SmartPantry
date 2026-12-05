@@ -5,6 +5,7 @@ using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Uow;
 
 namespace SmartPantry.Products;
 
@@ -98,8 +99,24 @@ public class ProductAppService :
                 input.NovaGroup
             );
 
-            await Repository.InsertAsync(product, autoSave: true);
-            return await MapToGetOutputDtoAsync(product);
+            try
+            {
+                using (var insertUow = UnitOfWorkManager.Begin(new AbpUnitOfWorkOptions(), requiresNew: true))
+                {
+                    await Repository.InsertAsync(product, autoSave: true);
+                    await insertUow.CompleteAsync();
+                }
+
+                return await MapToGetOutputDtoAsync(product);
+            }
+            catch (Exception)
+            {
+                existing = await Repository.FindAsync(x => x.Barcode == normalizedBarcode);
+                if (existing is null)
+                {
+                    throw;
+                }
+            }
         }
 
         var hasChanges =

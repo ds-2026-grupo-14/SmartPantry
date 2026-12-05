@@ -274,9 +274,9 @@ public class Product : BasicAggregateRoot<Guid>
         }
 
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            uri.Scheme != Uri.UriSchemeHttps)
         {
-            throw new ArgumentException("La URL de la imagen debe ser una URI absoluta válida con esquema http o https.", nameof(imageUrl));
+            throw new ArgumentException("La URL de la imagen debe ser una URI absoluta válida con esquema https.", nameof(imageUrl));
         }
 
         return normalized;

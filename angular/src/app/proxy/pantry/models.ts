@@ -6,7 +6,6 @@ export interface CreatePantryItemDto {
   quantity?: number | null;
   unit?: string | null;
   expirationDate?: string | null;
-  privateNotes?: string | null;
 }
 
 export interface PantryItemDto extends AuditedEntityDto<string> {
@@ -17,20 +16,10 @@ export interface PantryItemDto extends AuditedEntityDto<string> {
   unit?: string | null;
   expirationDate?: string | null;
   state?: PantryItemState;
-  privateNotes?: string | null;
-  isExpired?: boolean;
-  isExpiringSoon?: boolean;
-  activeWarnings?: PantryWarningDto[];
-}
-
-export interface PantryWarningDto {
-  warningType?: string;
-  message?: string;
 }
 
 export interface UpdatePantryItemDto {
   quantity?: number | null;
   unit?: string | null;
   expirationDate?: string | null;
-  privateNotes?: string | null;
 }

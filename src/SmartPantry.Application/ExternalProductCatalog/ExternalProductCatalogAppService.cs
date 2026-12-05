@@ -10,6 +10,7 @@ using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Threading;
+using Volo.Abp.Users;
 
 namespace SmartPantry.ExternalProductCatalog;
 
@@ -19,15 +20,21 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
 {
     private readonly IExternalProductCatalogClient _externalClient;
     private readonly IRepository<Product, Guid> _productRepository;
+    private readonly IRepository<UserDietaryPreference, Guid> _preferenceRepository;
+    private readonly DietaryWarningManager _dietaryWarningManager;
     private readonly ICancellationTokenProvider _cancellationTokenProvider;
 
     public ExternalProductCatalogAppService(
         IExternalProductCatalogClient externalClient,
         IRepository<Product, Guid> productRepository,
+        IRepository<UserDietaryPreference, Guid> preferenceRepository,
+        DietaryWarningManager dietaryWarningManager,
         ICancellationTokenProvider? cancellationTokenProvider = null)
     {
         _externalClient = externalClient;
         _productRepository = productRepository;
+        _preferenceRepository = preferenceRepository;
+        _dietaryWarningManager = dietaryWarningManager;
         _cancellationTokenProvider = cancellationTokenProvider ?? NullCancellationTokenProvider.Instance;
     }
 
@@ -123,6 +130,15 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
             }
         }
 
+        UserDietaryPreference? preference = null;
+        if (CurrentUser.IsAuthenticated && CurrentUser.Id.HasValue)
+        {
+            var currentUserId = CurrentUser.GetId();
+            preference = await _preferenceRepository.FindAsync(
+                x => x.UserId == currentUserId,
+                cancellationToken: cancellationToken);
+        }
+
         foreach (var product in products)
         {
             var trimmedBarcode = product.Barcode?.Trim();
@@ -131,9 +147,11 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
                 ? internalProductId
                 : null;
 
-            product.DietaryEvaluation ??= new DietaryEvaluationDto();
-            product.DietaryEvaluation.VerificationStatus = DietaryVerificationStatus.NotConfigured;
-            product.DietaryEvaluation.MatchedTerms ??= [];
+            var evaluationResult = _dietaryWarningManager.Evaluate(
+                product.Ingredients,
+                product.Allergens,
+                preference);
+            product.DietaryEvaluation = DietaryPreferenceAppService.BuildEvaluationDto(evaluationResult, L);
         }
     }
 }
