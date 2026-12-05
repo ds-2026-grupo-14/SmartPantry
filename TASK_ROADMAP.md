@@ -140,7 +140,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Actualizar tabla desktop y tarjetas mobile de `PantryComponent` para destacar ítems vencidos (`bg-danger`) y próximos a vencer (`bg-warning text-dark`), renderizar sus `activeWarnings` informativas, mostrar `privateNotes` (o `"Sin notas"` / `"No especificado"`) e incluir el `textarea` validado (`maxLength(500)`) en el modal de edición.
   - **Criterio de cierre:** Distinción visual clara entre vigente, próximo a vencer, vencido y consumido tanto en desktop como en mobile.
 
-- [ ] **B3-T07 — Ampliación de Suite Vitest `pantry.component.spec.ts`**
+- [x] **B3-T07 — Ampliación de Suite Vitest `pantry.component.spec.ts`**
   - **Acción:** Agregar pruebas unitarias en `pantry.component.spec.ts` cubriendo apertura y envío del modal de creación (`RF-10`), renderizado de badges `isExpiringSoon` / `isExpired` (`RF-13`) y validación/visualización de `privateNotes` (`RF-14`).
   - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde.
 

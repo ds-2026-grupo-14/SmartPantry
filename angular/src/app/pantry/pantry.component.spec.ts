@@ -1,13 +1,24 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, Directive, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  ContentChild,
+  Directive,
+  EventEmitter,
+  Input,
+  Output,
+  Pipe,
+  PipeTransform,
+  TemplateRef,
+} from '@angular/core';
 import { FormControl } from '@angular/forms';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
 import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
-import { ItemCategory, ProductService } from '../proxy/products';
+import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
 
 @Pipe({
   name: 'abpLocalization',
@@ -22,12 +33,13 @@ class MockLocalizationPipe implements PipeTransform {
 @Component({
   selector: 'abp-modal',
   standalone: true,
+  imports: [NgTemplateOutlet],
   template: `
     @if (visible) {
       <div class="mock-modal">
-        <ng-content select="[abpHeader]" />
-        <ng-content select="[abpBody]" />
-        <ng-content select="[abpFooter]" />
+        <ng-container *ngTemplateOutlet="headerTpl ?? null" />
+        <ng-container *ngTemplateOutlet="bodyTpl ?? null" />
+        <ng-container *ngTemplateOutlet="footerTpl ?? null" />
       </div>
     }
   `,
@@ -35,6 +47,9 @@ class MockLocalizationPipe implements PipeTransform {
 class MockModalComponent {
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
+  @ContentChild('abpHeader', { read: TemplateRef }) headerTpl?: TemplateRef<unknown>;
+  @ContentChild('abpBody', { read: TemplateRef }) bodyTpl?: TemplateRef<unknown>;
+  @ContentChild('abpFooter', { read: TemplateRef }) footerTpl?: TemplateRef<unknown>;
 }
 
 @Directive({
@@ -64,6 +79,7 @@ describe('PantryComponent (Capa 7)', () => {
   };
 
   let getListSubject: Subject<PagedResultDto<PantryItemDto>>;
+  let queryParamMapSubject: BehaviorSubject<ParamMap>;
 
   const sampleItems: PantryItemDto[] = [
     {
@@ -100,6 +116,7 @@ describe('PantryComponent (Capa 7)', () => {
 
   beforeEach(async () => {
     getListSubject = new Subject<PagedResultDto<PantryItemDto>>();
+    queryParamMapSubject = new BehaviorSubject<ParamMap>(convertToParamMap({}));
 
     pantryServiceMock = {
       getList: vi.fn().mockImplementation(() => getListSubject.asObservable()),
@@ -130,7 +147,7 @@ describe('PantryComponent (Capa 7)', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            queryParamMap: of(convertToParamMap({})),
+            queryParamMap: queryParamMapSubject.asObservable(),
             snapshot: { queryParamMap: convertToParamMap({}) },
           },
         },
@@ -581,5 +598,520 @@ describe('PantryComponent (Capa 7)', () => {
       expect(calendarDateValidator(new FormControl('2101-01-01'))).toEqual({ invalidDate: true }); // > 2100
       expect(calendarDateValidator(new FormControl('not-a-date'))).toEqual({ invalidDate: true });
     });
+  });
+
+  // 12. Create modal (RF-10, RF-14, RF-09)
+  describe('Create modal (RF-10, RF-14, RF-09)', () => {
+    const catalogProducts: ProductDto[] = [
+      { id: 'prod-1', name: 'Leche Entera', brand: 'La Serenísima', category: ItemCategory.Dairy },
+      { id: 'prod-2', name: 'Pan Lactal', brand: null, category: ItemCategory.Bakery },
+    ];
+
+    it('should load products with formatted labels and handle loading, empty and error states with retry', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      fixture.detectChanges();
+
+      const productsSubject = new Subject<PagedResultDto<ProductDto>>();
+      productServiceMock.getList.mockReturnValueOnce(productsSubject.asObservable());
+
+      component.openCreateModal();
+      fixture.detectChanges();
+
+      expect(component.isCreateModalOpen()).toBe(true);
+      expect(component.productsStatus()).toBe('loading');
+      expect(component.createForm().get('productId')?.disabled).toBe(true);
+      expect(productServiceMock.getList).toHaveBeenCalledWith(
+        { skipCount: 0, maxResultCount: 1000, sorting: 'name asc' },
+        { skipHandleError: true },
+      );
+
+      // Estado vacío
+      productsSubject.next({ items: [], totalCount: 0 });
+      fixture.detectChanges();
+      const compiled = fixture.nativeElement as HTMLElement;
+      expect(component.productsStatus()).toBe('empty');
+      expect(compiled.textContent).toContain('::Pantry:NoProductsAvailable');
+
+      // Estado error
+      productServiceMock.getList.mockReturnValueOnce(throwError(() => new Error('Catalog error')));
+      component.loadProducts();
+      fixture.detectChanges();
+      expect(component.productsStatus()).toBe('error');
+      expect(compiled.textContent).toContain('::Pantry:ErrorLoading');
+
+      // Reintento exitoso con formato "Nombre — Marca" y "Nombre"
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+      component.loadProducts();
+      fixture.detectChanges();
+
+      expect(component.productsStatus()).toBe('results');
+      expect(component.createForm().get('productId')?.enabled).toBe(true);
+      expect(component.productOptionLabel(catalogProducts[0])).toBe('Leche Entera — La Serenísima');
+      expect(component.productOptionLabel(catalogProducts[1])).toBe('Pan Lactal');
+      const productSelect = compiled.querySelector<HTMLSelectElement>('#create-pantry-product');
+      const optionTexts = Array.from(productSelect?.options ?? []).map(o => o.textContent?.trim());
+      expect(optionTexts).toContain('Leche Entera — La Serenísima');
+      expect(optionTexts).toContain('Pan Lactal');
+    });
+
+    it('should validate createForm fields and block create call when invalid', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+
+      component.openCreateModal();
+      fixture.detectChanges();
+
+      // Sin productId -> inválido
+      expect(component.createForm().invalid).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      // productId válido con quantity null -> válido
+      component.createForm().patchValue({ productId: 'prod-1', quantity: null });
+      expect(component.createForm().valid).toBe(true);
+
+      // Cantidad <= 0 rechazada
+      component.createForm().patchValue({ quantity: 0 });
+      expect(component.createForm().get('quantity')?.hasError('min')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      component.createForm().patchValue({ quantity: -3 });
+      expect(component.createForm().get('quantity')?.hasError('min')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      // Unidad "Otra..." sin texto y excediendo 32 caracteres
+      component.createForm().patchValue({
+        quantity: 2,
+        unitSelection: component.otherUnitOption,
+        unit: '   ',
+      });
+      expect(component.createForm().hasError('customUnitRequired')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      component.createForm().patchValue({ unit: 'u'.repeat(33) });
+      expect(component.createForm().get('unit')?.hasError('maxlength')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      // Fecha fuera de rango 1900..2100
+      component.createForm().patchValue({ unitSelection: 'Kg', unit: '', expirationDate: '2105-01-01' });
+      expect(component.createForm().get('expirationDate')?.hasError('invalidDate')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+
+      // Notas privadas > 500 caracteres
+      component.createForm().patchValue({
+        expirationDate: '2026-12-15',
+        privateNotes: 'n'.repeat(501),
+      });
+      expect(component.createForm().get('privateNotes')?.hasError('maxlength')).toBe(true);
+      component.submitCreate();
+      expect(pantryServiceMock.create).not.toHaveBeenCalled();
+    });
+
+    it('should submit normalized payload, close modal and reload from page 1', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+
+      component.list.page = 2;
+      component.openCreateModal();
+      fixture.detectChanges();
+
+      component.createForm().patchValue({
+        productId: 'prod-1',
+        quantity: null,
+        unitSelection: '',
+        unit: '',
+        expirationDate: null,
+        privateNotes: '   ',
+      });
+
+      pantryServiceMock.create.mockReturnValueOnce(of(sampleItems[0]));
+      const callsBeforeCreate = pantryServiceMock.getList.mock.calls.length;
+
+      component.submitCreate();
+
+      expect(pantryServiceMock.create).toHaveBeenCalledWith(
+        {
+          productId: 'prod-1',
+          quantity: null,
+          unit: null,
+          expirationDate: null,
+          privateNotes: null,
+        },
+        { skipHandleError: true },
+      );
+      expect(component.isCreateModalOpen()).toBe(false);
+      expect(component.list.page).toBe(0);
+      expect(pantryServiceMock.getList.mock.calls.length).toBeGreaterThan(callsBeforeCreate);
+    });
+
+    it('should keep create modal open, retain values and show server error when create fails', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+
+      component.openCreateModal();
+      fixture.detectChanges();
+
+      component.createForm().patchValue({
+        productId: 'prod-1',
+        quantity: 3,
+        unitSelection: 'Kg',
+        expirationDate: '2026-12-20',
+        privateNotes: 'Guardar en heladera',
+      });
+
+      pantryServiceMock.create.mockReturnValueOnce(throwError(() => new Error('Server error')));
+
+      component.submitCreate();
+      fixture.detectChanges();
+
+      expect(component.isCreating()).toBe(false);
+      expect(component.isCreateModalOpen()).toBe(true);
+      expect(component.createServerError()).toBe('::Pantry:SaveError');
+      expect(component.createForm().get('productId')?.value).toBe('prod-1');
+      expect(component.createForm().get('quantity')?.value).toBe(3);
+      expect(component.createForm().get('privateNotes')?.value).toBe('Guardar en heladera');
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('::Pantry:SaveError');
+    });
+  });
+
+  // 13. Query param ?addProductId (RF-10)
+  describe('Query param ?addProductId (RF-10)', () => {
+    const catalogProducts: ProductDto[] = [
+      { id: 'prod-abc', name: 'Avena Arrollada', brand: 'Quaker', category: ItemCategory.DryGoods },
+    ];
+
+    it('should auto-open create modal, preselect existing product and clean URL', () => {
+      fixture.detectChanges();
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+
+      queryParamMapSubject.next(convertToParamMap({ addProductId: 'PROD-ABC' }));
+      fixture.detectChanges();
+
+      expect(component.isCreateModalOpen()).toBe(true);
+      expect(component.createForm().get('productId')?.value).toBe('prod-abc');
+      expect(routerMock.navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { addProductId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+    });
+
+    it('should open create modal with empty selection and clean URL when addProductId does not exist', () => {
+      fixture.detectChanges();
+      productServiceMock.getList.mockReturnValueOnce(
+        of({ items: catalogProducts, totalCount: catalogProducts.length }),
+      );
+
+      queryParamMapSubject.next(convertToParamMap({ addProductId: 'non-existent-id' }));
+      fixture.detectChanges();
+
+      expect(component.isCreateModalOpen()).toBe(true);
+      expect(component.createForm().get('productId')?.value).toBe('');
+      expect(component.createServerError()).toBeNull();
+      expect(routerMock.navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { addProductId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+    });
+  });
+
+  // 14. Expiration visual states & activeWarnings (RF-13, RF-09, BR-006)
+  describe('Expiration visual states & activeWarnings (RF-13, RF-09, BR-006)', () => {
+    it('should render expired, expiring soon, valid and missing expiration states in desktop and mobile views', () => {
+      fixture.detectChanges();
+      const items: PantryItemDto[] = [
+        {
+          id: 'exp-1',
+          productName: 'Leche Vencida',
+          state: PantryItemState.Active,
+          expirationDate: '2026-11-01T00:00:00',
+          isExpired: true,
+          isExpiringSoon: false,
+        },
+        {
+          id: 'soon-1',
+          productName: 'Yogur Próximo',
+          state: PantryItemState.Active,
+          expirationDate: '2026-11-10T00:00:00',
+          isExpired: false,
+          isExpiringSoon: true,
+        },
+        {
+          id: 'valid-1',
+          productName: 'Arroz Vigente',
+          state: PantryItemState.Active,
+          expirationDate: '2026-12-20T00:00:00',
+          isExpired: false,
+          isExpiringSoon: false,
+        },
+        {
+          id: 'nodate-1',
+          productName: 'Sal Fina',
+          state: PantryItemState.Active,
+          expirationDate: null,
+          isExpired: false,
+          isExpiringSoon: false,
+        },
+      ];
+
+      getListSubject.next({ items, totalCount: items.length });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const table = compiled.querySelector('.pantry-table')!;
+      const cards = Array.from(compiled.querySelectorAll('.pantry-card'));
+
+      // Desktop (.pantry-table)
+      expect(table.querySelectorAll('tr.pantry-row-expired').length).toBe(1);
+      expect(table.querySelectorAll('tr.pantry-row-expiring-soon').length).toBe(1);
+      expect(table.querySelector('.badge.bg-danger')?.textContent).toContain('::Pantry:Expired');
+      expect(table.querySelector('.badge.bg-warning')?.textContent).toContain('::Pantry:ExpiringSoon');
+      expect(table.textContent).toContain('::Pantry:ValidExpiration');
+      expect(table.textContent).toContain('::Pantry:NotSpecified');
+      expect(table.textContent).toContain('01/11/2026');
+      expect(table.textContent).toContain('10/11/2026');
+      expect(table.textContent).toContain('20/12/2026');
+
+      // Mobile (.pantry-card)
+      expect(cards.filter(c => c.classList.contains('pantry-card-expired')).length).toBe(1);
+      expect(cards.filter(c => c.classList.contains('pantry-card-expiring-soon')).length).toBe(1);
+      expect(cards[0].querySelector('.badge.bg-danger')?.textContent).toContain('::Pantry:Expired');
+      expect(cards[1].querySelector('.badge.bg-warning')?.textContent).toContain('::Pantry:ExpiringSoon');
+      expect(cards[2].textContent).toContain('::Pantry:ValidExpiration');
+      expect(cards[3].textContent).toContain('::Pantry:NotSpecified');
+    });
+
+    it('should omit expiration highlights/badges on Consumed and Discarded items and show consumedDate or NotSpecified (BR-006)', () => {
+      fixture.detectChanges();
+      const items: PantryItemDto[] = [
+        {
+          id: 'cons-1',
+          productName: 'Queso Consumido',
+          state: PantryItemState.Consumed,
+          expirationDate: '2026-11-01T00:00:00',
+          consumedDate: '2026-11-05T00:00:00',
+          isExpired: true,
+          isExpiringSoon: false,
+        },
+        {
+          id: 'cons-2',
+          productName: 'Fideos Históricos',
+          state: PantryItemState.Consumed,
+          expirationDate: '2026-11-02T00:00:00',
+          consumedDate: null,
+          isExpired: false,
+          isExpiringSoon: true,
+        },
+        {
+          id: 'disc-1',
+          productName: 'Tomate Descartado',
+          state: PantryItemState.Discarded,
+          expirationDate: '2026-11-01T00:00:00',
+          isExpired: true,
+          isExpiringSoon: false,
+        },
+      ];
+
+      getListSubject.next({ items, totalCount: items.length });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const table = compiled.querySelector('.pantry-table')!;
+      const cards = Array.from(compiled.querySelectorAll('.pantry-card'));
+
+      // Sin resaltados ni badges de vencimiento en desktop ni mobile
+      expect(table.querySelector('.pantry-row-expired')).toBeNull();
+      expect(table.querySelector('.pantry-row-expiring-soon')).toBeNull();
+      expect(compiled.querySelector('.pantry-card-expired')).toBeNull();
+      expect(compiled.querySelector('.pantry-card-expiring-soon')).toBeNull();
+      expect(table.textContent).not.toContain('::Pantry:Expired');
+      expect(table.textContent).not.toContain('::Pantry:ExpiringSoon');
+      expect(table.textContent).not.toContain('::Pantry:ValidExpiration');
+
+      // ConsumedDate formateada vs NotSpecified + estado Discarded
+      expect(table.textContent).toContain('05/11/2026');
+      expect(table.textContent).toContain('::Pantry:NotSpecified');
+      expect(table.textContent).toContain('::Pantry:State:Discarded');
+      expect(cards[0].textContent).toContain('05/11/2026');
+      expect(cards[1].textContent).toContain('::Pantry:NotSpecified');
+      expect(cards[2].textContent).toContain('::Pantry:State:Discarded');
+    });
+
+    it('should render activeWarnings differentiating Expiration and DietaryPreference alerts in desktop and mobile views', () => {
+      fixture.detectChanges();
+      const items: PantryItemDto[] = [
+        {
+          id: 'warn-1',
+          productName: 'Galletitas Dulces',
+          state: PantryItemState.Active,
+          expirationDate: '2026-11-01T00:00:00',
+          isExpired: true,
+          activeWarnings: [
+            { id: 'w-1', warningType: 'Expiration', message: 'Vencido el 01/11/2026' },
+            { id: 'w-2', warningType: 'DietaryPreference', message: 'Coincidencia detectada: gluten' },
+          ],
+        },
+        {
+          id: 'warn-2',
+          productName: 'Manteca',
+          state: PantryItemState.Active,
+          expirationDate: '2026-11-10T00:00:00',
+          isExpired: false,
+          isExpiringSoon: true,
+          activeWarnings: [
+            { id: 'w-3', warningType: 'Expiration', message: 'Próximo a vencer el 10/11/2026' },
+          ],
+        },
+      ];
+
+      getListSubject.next({ items, totalCount: items.length });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const tableWarnings = compiled.querySelector('.pantry-table .pantry-warnings')!;
+      const cardWarnings = compiled.querySelector('.pantry-card .pantry-warnings')!;
+
+      expect(tableWarnings.textContent).toContain('Vencido el 01/11/2026');
+      expect(tableWarnings.textContent).toContain('Coincidencia detectada: gluten');
+      expect(tableWarnings.querySelector('.fa-exclamation-circle')).not.toBeNull();
+      expect(tableWarnings.querySelector('.fa-info-circle')).not.toBeNull();
+
+      expect(cardWarnings.textContent).toContain('Vencido el 01/11/2026');
+      expect(cardWarnings.textContent).toContain('Coincidencia detectada: gluten');
+      expect(cardWarnings.querySelector('.fa-exclamation-circle')).not.toBeNull();
+      expect(cardWarnings.querySelector('.fa-info-circle')).not.toBeNull();
+
+      const allTableWarnings = compiled.querySelectorAll('.pantry-table .pantry-warnings');
+      expect(allTableWarnings[1].textContent).toContain('Próximo a vencer el 10/11/2026');
+      expect(allTableWarnings[1].querySelector('.fa-exclamation-triangle')).not.toBeNull();
+    });
+  });
+
+  // 15. Private notes (RF-14, RF-09)
+  describe('Private notes (RF-14, RF-09)', () => {
+    it('should display privateNotes vs NoNotes and toggle expansion for long or multiline notes in desktop and mobile views', () => {
+      fixture.detectChanges();
+      const longNote = 'Nota extensa de prueba '.repeat(7).trim(); // > 120 chars
+      const multilineNote = 'Línea 1\nLínea 2\nLínea 3\nLínea 4'; // > 3 lines
+      const items: PantryItemDto[] = [
+        { id: 'note-long', productName: 'Café Molido', state: PantryItemState.Active, privateNotes: longNote },
+        { id: 'note-multi', productName: 'Té Verde', state: PantryItemState.Active, privateNotes: multilineNote },
+        { id: 'note-null', productName: 'Azúcar', state: PantryItemState.Active, privateNotes: null },
+      ];
+
+      getListSubject.next({ items, totalCount: items.length });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const table = compiled.querySelector('.pantry-table')!;
+      const cards = Array.from(compiled.querySelectorAll('.pantry-card'));
+
+      expect(table.textContent).toContain(longNote);
+      expect(table.textContent).toContain('::Pantry:NoNotes');
+      expect(cards[0].textContent).toContain(longNote);
+      expect(cards[2].textContent).toContain('::Pantry:NoNotes');
+
+      expect(table.querySelectorAll('.pantry-note-clamped').length).toBe(2);
+      expect(cards[0].querySelector('.pantry-note-clamped')).not.toBeNull();
+      expect(cards[1].querySelector('.pantry-note-clamped')).not.toBeNull();
+
+      const firstToggle = table.querySelector<HTMLButtonElement>('.pantry-note-toggle')!;
+      expect(firstToggle.getAttribute('aria-expanded')).toBe('false');
+
+      firstToggle.click();
+      fixture.detectChanges();
+
+      expect(component.isNoteExpanded('note-long')).toBe(true);
+      expect(firstToggle.getAttribute('aria-expanded')).toBe('true');
+      expect(table.querySelectorAll('.pantry-note-clamped').length).toBe(1);
+      expect(cards[0].querySelector('.pantry-note-clamped')).toBeNull();
+    });
+
+    it('should preload privateNotes in edit modal, reject over 500 chars and normalize whitespace to null on save', () => {
+      fixture.detectChanges();
+      const itemWithNotes: PantryItemDto = {
+        ...sampleItems[0],
+        privateNotes: 'Abrir antes del viernes',
+      };
+      getListSubject.next({ items: [itemWithNotes], totalCount: 1 });
+      fixture.detectChanges();
+
+      component.edit(itemWithNotes);
+      fixture.detectChanges();
+
+      expect(component.form().get('privateNotes')?.value).toBe('Abrir antes del viernes');
+      expect(component.editNotesLength).toBe('Abrir antes del viernes'.length);
+
+      component.form().patchValue({ privateNotes: 'x'.repeat(501) });
+      expect(component.form().get('privateNotes')?.hasError('maxlength')).toBe(true);
+      component.save();
+      expect(pantryServiceMock.update).not.toHaveBeenCalled();
+
+      component.form().patchValue({ privateNotes: '    ' });
+      expect(component.form().valid).toBe(true);
+      pantryServiceMock.update.mockReturnValueOnce(of({ ...itemWithNotes, privateNotes: null }));
+      const callsBefore = pantryServiceMock.getList.mock.calls.length;
+
+      component.save();
+
+      expect(pantryServiceMock.update).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ privateNotes: null }),
+        { skipHandleError: true },
+      );
+      expect(pantryServiceMock.getList.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
+
+  // 16. Custom unit preload in edit & server error in consume (Paso 7.1)
+  it('should preload custom non-preset unit as Other in edit and retain consume modal on server error', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    // Precarga de unidad personalizada no predeterminada -> "__OTHER__"
+    component.edit({ ...sampleItems[0], unit: 'botellas' });
+    expect(component.form().get('unitSelection')?.value).toBe(component.otherUnitOption);
+    expect(component.form().get('unit')?.value).toBe('botellas');
+    expect(component.isOtherUnitSelected(component.form())).toBe(true);
+
+    // Error de servidor en submitConsume retiene el modal y muestra consumeServerError
+    component.openConsumeModal(sampleItems[0]);
+    component.consumeForm().patchValue({ consumedDate: '2026-12-04' });
+    pantryServiceMock.consume.mockReturnValueOnce(throwError(() => new Error('Consume error')));
+
+    component.submitConsume();
+    fixture.detectChanges();
+
+    expect(component.isConsuming()).toBe(false);
+    expect(component.isConsumeModalOpen()).toBe(true);
+    expect(component.consumeServerError()).toBe('::Pantry:SaveError');
+    expect(component.consumeForm().get('consumedDate')?.value).toBe('2026-12-04');
   });
 });
