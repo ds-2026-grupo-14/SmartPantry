@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -55,6 +55,9 @@ export class PreferencesComponent {
   readonly saveSuccess = signal<boolean>(false);
 
   readonly termControl = new FormControl<string>('', { nonNullable: true });
+  readonly addTermForm = new FormGroup({
+    term: this.termControl,
+  });
 
   constructor() {
     this.loadPreferences();
