@@ -1,4 +1,5 @@
-import type { AuditedEntityDto } from '@abp/ng.core';
+import type { AuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import type { ItemCategory } from '../products/item-category.enum';
 import type { PantryItemState } from './pantry-item-state.enum';
 
 export interface ConsumePantryItemDto {
@@ -11,6 +12,12 @@ export interface CreatePantryItemDto {
   unit?: string | null;
   expirationDate?: string | null;
   privateNotes?: string | null;
+}
+
+export interface GetPantryListInput extends PagedAndSortedResultRequestDto {
+  category?: ItemCategory | null;
+  state?: PantryItemState | null;
+  isExpired?: boolean | null;
 }
 
 export interface PantryItemDto extends AuditedEntityDto<string> {

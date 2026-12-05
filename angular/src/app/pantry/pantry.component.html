@@ -7,6 +7,71 @@
   </div>
 
   <div class="card-body">
+    <div class="pantry-filters border rounded p-3 mb-3 bg-body-tertiary">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-sm-6 col-lg-4">
+          <label for="pantry-filter-category" class="form-label small mb-1">
+            {{ '::Pantry:Filter:Category' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-category"
+            class="form-select form-select-sm"
+            [value]="selectedCategoryValue()"
+            (change)="onCategoryFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllCategories' | abpLocalization }}</option>
+            @for (cat of categoryOptions; track cat.value) {
+              <option [value]="cat.value">{{ cat.labelKey | abpLocalization }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label for="pantry-filter-state" class="form-label small mb-1">
+            {{ '::Pantry:Filter:State' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-state"
+            class="form-select form-select-sm"
+            [value]="selectedStateValue()"
+            (change)="onStateFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllStates' | abpLocalization }}</option>
+            @for (opt of stateFilterOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.labelKey | abpLocalization }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label for="pantry-filter-expiration" class="form-label small mb-1">
+            {{ '::Pantry:Filter:Expiration' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-expiration"
+            class="form-select form-select-sm"
+            [value]="selectedExpiredValue()"
+            (change)="onExpiredFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllExpirations' | abpLocalization }}</option>
+            <option value="true">{{ '::Pantry:Filter:Expired' | abpLocalization }}</option>
+            <option value="false">{{ '::Pantry:Filter:NotExpired' | abpLocalization }}</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-2 d-grid">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm pantry-clear-filters"
+            [disabled]="!hasActiveFilters()"
+            (click)="clearFilters()"
+          >
+            <i class="fa fa-times me-1" aria-hidden="true"></i>{{ '::Pantry:Filter:Clear' | abpLocalization }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     @switch (viewStatus()) {
       @case ('loading') {
         <div class="text-center py-4" role="status" aria-live="polite">
@@ -23,9 +88,18 @@
         </div>
       }
       @case ('empty') {
-        <div class="alert alert-info mb-0" role="status">
-          {{ '::Pantry:Empty' | abpLocalization }}
-        </div>
+        @if (hasActiveFilters()) {
+          <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="status">
+            <span>{{ '::Pantry:EmptyFiltered' | abpLocalization }}</span>
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="clearFilters()">
+              <i class="fa fa-times me-1" aria-hidden="true"></i>{{ '::Pantry:Filter:Clear' | abpLocalization }}
+            </button>
+          </div>
+        } @else {
+          <div class="alert alert-info mb-0" role="status">
+            {{ '::Pantry:Empty' | abpLocalization }}
+          </div>
+        }
       }
       @case ('results') {
         <!-- Tabla (>= md) -->
@@ -433,57 +507,6 @@
   </ng-template>
 </abp-modal>
 
-<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
-  <ng-template #abpHeader>
-    <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
-  </ng-template>
-
-  <ng-template #abpBody>
-    <form [formGroup]="consumeForm()" (ngSubmit)="submitConsume()" novalidate>
-      @if (consumeServerError()) {
-        <div class="alert alert-danger" role="alert">{{ consumeServerError()! | abpLocalization }}</div>
-      }
-
-      <div class="mt-2">
-        <label for="pantry-consumed-date" class="form-label">{{ '::Pantry:ConsumedDate' | abpLocalization }}</label>
-        <input
-          id="pantry-consumed-date"
-          type="date"
-          min="1900-01-01"
-          max="2100-12-31"
-          class="form-control"
-          formControlName="consumedDate"
-          [class.is-invalid]="consumeForm().get('consumedDate')?.invalid && consumeForm().get('consumedDate')?.touched"
-        />
-        @if (consumeForm().get('consumedDate')?.hasError('required') && consumeForm().get('consumedDate')?.touched) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ConsumedDateRequired' | abpLocalization }}</div>
-        } @else if (consumeForm().get('consumedDate')?.hasError('invalidDate')) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidConsumedDate' | abpLocalization }}</div>
-        }
-      </div>
-    </form>
-  </ng-template>
-
-  <ng-template #abpFooter>
-    <button type="button" class="btn btn-secondary" abpClose [disabled]="isConsuming()">
-      {{ '::Pantry:Cancel' | abpLocalization }}
-    </button>
-    <button
-      type="button"
-      class="btn btn-success"
-      (click)="submitConsume()"
-      [disabled]="consumeForm().invalid || isConsuming()"
-    >
-      @if (isConsuming()) {
-        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-      } @else {
-        <i class="fa fa-check me-1" aria-hidden="true"></i>
-      }
-      {{ '::Pantry:ConfirmConsume' | abpLocalization }}
-    </button>
-  </ng-template>
-</abp-modal>
-
 <abp-modal [visible]="isCreateModalOpen()" (visibleChange)="onCreateModalVisibleChange($event)">
   <ng-template #abpHeader>
     <h3>{{ '::Pantry:AddItem' | abpLocalization }}</h3>
@@ -518,136 +541,7 @@
       }
 
       <div class="mt-2">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-          <label for="create-pantry-product" class="form-label mb-0">{{ '::Pantry:SelectProduct' | abpLocalization }}</label>
-          <button
-            type="button"
-            class="btn btn-link btn-sm p-0 text-decoration-none pantry-new-product-toggle"
-            (click)="toggleNewProductPanel()"
-          >
-            <i
-              class="fa me-1"
-              [class.fa-plus-circle]="!isNewProductPanelOpen()"
-              [class.fa-times-circle]="isNewProductPanelOpen()"
-              aria-hidden="true"
-            ></i>
-            {{ (isNewProductPanelOpen() ? '::Pantry:NewCatalogProductCancel' : '::Pantry:NewCatalogProductToggle') | abpLocalization }}
-          </button>
-        </div>
-
-        @if (isNewProductPanelOpen()) {
-          <div
-            class="border rounded p-3 mb-2 bg-body-tertiary pantry-new-product-panel"
-            [formGroup]="newProductForm()"
-            (keydown.enter)="$event.preventDefault(); submitNewProduct()"
-          >
-            @if (newProductServerError()) {
-              <div class="alert alert-danger py-2 mb-2 small" role="alert">
-                {{ newProductServerError()! | abpLocalization }}
-              </div>
-            }
-
-            <div class="mb-2">
-              <label for="new-product-name" class="form-label small mb-1">{{ '::Pantry:NewProduct:Name' | abpLocalization }}</label>
-              <input
-                id="new-product-name"
-                type="text"
-                class="form-control form-control-sm"
-                formControlName="name"
-                [attr.maxlength]="null"
-                [placeholder]="'::Pantry:NewProduct:NamePlaceholder' | abpLocalization"
-                [class.is-invalid]="newProductForm().get('name')?.invalid && newProductForm().get('name')?.touched"
-              />
-              @if (newProductForm().get('name')?.invalid && newProductForm().get('name')?.touched) {
-                <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductNameRequired' | abpLocalization }}</div>
-              }
-            </div>
-
-            <div class="mb-2">
-              <label for="new-product-category" class="form-label small mb-1">{{ '::Pantry:NewProduct:Category' | abpLocalization }}</label>
-              <select
-                id="new-product-category"
-                class="form-select form-select-sm"
-                formControlName="category"
-                [class.is-invalid]="newProductForm().get('category')?.invalid && newProductForm().get('category')?.touched"
-              >
-                <option [ngValue]="null">{{ '::Pantry:NewProduct:CategoryPlaceholder' | abpLocalization }}</option>
-                @for (cat of categoryOptions; track cat.value) {
-                  <option [ngValue]="cat.value">{{ cat.labelKey | abpLocalization }}</option>
-                }
-              </select>
-              @if (newProductForm().get('category')?.hasError('required') && newProductForm().get('category')?.touched) {
-                <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductCategoryRequired' | abpLocalization }}</div>
-              }
-            </div>
-
-            <div class="mb-2">
-              <label for="new-product-brand" class="form-label small mb-1">{{ '::Pantry:NewProduct:Brand' | abpLocalization }}</label>
-              <input
-                id="new-product-brand"
-                type="text"
-                class="form-control form-control-sm"
-                formControlName="brand"
-                [attr.maxlength]="null"
-                [placeholder]="'::Pantry:NewProduct:BrandPlaceholder' | abpLocalization"
-                [class.is-invalid]="newProductForm().get('brand')?.invalid"
-              />
-              @if (newProductForm().get('brand')?.hasError('maxlength')) {
-                <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductBrandMaxLength' | abpLocalization }}</div>
-              }
-            </div>
-
-            <div class="mb-2">
-              <label for="new-product-barcode" class="form-label small mb-1">{{ '::Pantry:NewProduct:Barcode' | abpLocalization }}</label>
-              <div class="input-group input-group-sm">
-                <input
-                  id="new-product-barcode"
-                  type="text"
-                  class="form-control"
-                  formControlName="barcode"
-                  [attr.maxlength]="null"
-                  [placeholder]="'::Pantry:NewProduct:BarcodePlaceholder' | abpLocalization"
-                  [class.is-invalid]="newProductForm().get('barcode')?.invalid"
-                />
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary"
-                  [disabled]="isCreatingProduct()"
-                  (click)="generateInternalBarcode()"
-                >
-                  {{ '::Pantry:NewProduct:GenerateBarcode' | abpLocalization }}
-                </button>
-              </div>
-              @if (newProductForm().get('barcode')?.hasError('maxlength')) {
-                <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductBarcodeInvalid' | abpLocalization }}</div>
-              }
-            </div>
-
-            <div class="d-flex justify-content-end gap-2 mt-2">
-              <button
-                type="button"
-                class="btn btn-outline-secondary btn-sm"
-                [disabled]="isCreatingProduct()"
-                (click)="toggleNewProductPanel()"
-              >
-                {{ '::Pantry:Cancel' | abpLocalization }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-success btn-sm"
-                [disabled]="newProductForm().invalid || isCreatingProduct()"
-                (click)="submitNewProduct()"
-              >
-                @if (isCreatingProduct()) {
-                  <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                } @else {
-                  <i class="fa fa-check me-1" aria-hidden="true"></i>
-                }
-                {{ '::Pantry:NewProduct:SaveAndSelect' | abpLocalization }}
-              </button>
-            </div>
-          </div>
-        }
+        <label for="create-pantry-product" class="form-label">{{ '::Pantry:SelectProduct' | abpLocalization }}</label>
 
         <select
           id="create-pantry-product"
@@ -778,57 +672,6 @@
         <i class="fa fa-check me-1" aria-hidden="true"></i>
       }
       {{ '::Pantry:Save' | abpLocalization }}
-    </button>
-  </ng-template>
-</abp-modal>
-
-<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
-  <ng-template #abpHeader>
-    <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
-  </ng-template>
-
-  <ng-template #abpBody>
-    <form [formGroup]="consumeForm()" (ngSubmit)="submitConsume()" novalidate>
-      @if (consumeServerError()) {
-        <div class="alert alert-danger" role="alert">{{ consumeServerError()! | abpLocalization }}</div>
-      }
-
-      <div class="mt-2">
-        <label for="pantry-consumed-date" class="form-label">{{ '::Pantry:ConsumedDate' | abpLocalization }}</label>
-        <input
-          id="pantry-consumed-date"
-          type="date"
-          min="1900-01-01"
-          max="2100-12-31"
-          class="form-control"
-          formControlName="consumedDate"
-          [class.is-invalid]="consumeForm().get('consumedDate')?.invalid && consumeForm().get('consumedDate')?.touched"
-        />
-        @if (consumeForm().get('consumedDate')?.hasError('required') && consumeForm().get('consumedDate')?.touched) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ConsumedDateRequired' | abpLocalization }}</div>
-        } @else if (consumeForm().get('consumedDate')?.hasError('invalidDate')) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidConsumedDate' | abpLocalization }}</div>
-        }
-      </div>
-    </form>
-  </ng-template>
-
-  <ng-template #abpFooter>
-    <button type="button" class="btn btn-secondary" abpClose [disabled]="isConsuming()">
-      {{ '::Pantry:Cancel' | abpLocalization }}
-    </button>
-    <button
-      type="button"
-      class="btn btn-success"
-      (click)="submitConsume()"
-      [disabled]="consumeForm().invalid || isConsuming()"
-    >
-      @if (isConsuming()) {
-        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-      } @else {
-        <i class="fa fa-check me-1" aria-hidden="true"></i>
-      }
-      {{ '::Pantry:ConfirmConsume' | abpLocalization }}
     </button>
   </ng-template>
 </abp-modal>

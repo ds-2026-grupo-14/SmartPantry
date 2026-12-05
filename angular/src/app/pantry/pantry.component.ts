@@ -6,7 +6,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,13 +22,14 @@ import {
 import {
   ConsumePantryItemDto,
   CreatePantryItemDto,
+  GetPantryListInput,
   PantryItemDto,
   PantryItemState,
   PantryService,
   PantryWarningDto,
   UpdatePantryItemDto,
 } from '../proxy/pantry';
-import { CreateProductDto, ItemCategory, ProductDto, ProductService } from '../proxy/products';
+import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
 
 export type PantryViewStatus = 'loading' | 'error' | 'empty' | 'results';
 
@@ -53,19 +54,9 @@ interface ConsumePantryFormValue {
   consumedDate: string | null;
 }
 
-interface NewProductFormValue {
-  name: string | null;
-  category: ItemCategory | string | null;
-  brand: string | null;
-  barcode: string | null;
-}
-
 const MAX_UNIT_LENGTH = 32;
 const MAX_PRIVATE_NOTES_LENGTH = 500;
 const MAX_PRODUCTS_RESULT_COUNT = 1000;
-const MAX_PRODUCT_NAME_LENGTH = 128;
-const MAX_PRODUCT_BRAND_LENGTH = 64;
-const MAX_PRODUCT_BARCODE_LENGTH = 32;
 const MIN_POSITIVE_QUANTITY = 0.01;
 const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
@@ -89,15 +80,6 @@ export function calendarDateValidator(control: AbstractControl): ValidationError
   const isReal =
     date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
   return isReal && year >= MIN_YEAR && year <= MAX_YEAR ? null : { invalidDate: true };
-}
-
-/** Valida que una cadena no esté compuesta únicamente por espacios si tiene contenido. */
-export function nonWhitespaceValidator(control: AbstractControl): ValidationErrors | null {
-  const value = control.value as string | null;
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
-  return value.trim().length > 0 ? null : { whitespace: true };
 }
 
 /** Valida que cuando se elige la opción "Otra" unidad, se especifique texto no vacío. */
@@ -138,11 +120,12 @@ export class PantryComponent {
   readonly PantryItemState = PantryItemState;
   readonly maxUnitLength = MAX_UNIT_LENGTH;
   readonly maxPrivateNotesLength = MAX_PRIVATE_NOTES_LENGTH;
-  readonly maxProductNameLength = MAX_PRODUCT_NAME_LENGTH;
-  readonly maxProductBrandLength = MAX_PRODUCT_BRAND_LENGTH;
-  readonly maxProductBarcodeLength = MAX_PRODUCT_BARCODE_LENGTH;
   readonly minPositiveQuantity = MIN_POSITIVE_QUANTITY;
   readonly otherUnitOption = OTHER_UNIT_OPTION;
+  readonly stateFilterOptions: ReadonlyArray<{ value: PantryItemState; labelKey: string }> = [
+    { value: PantryItemState.Active, labelKey: '::Pantry:State:Active' },
+    { value: PantryItemState.Consumed, labelKey: '::Pantry:State:Consumed' },
+  ];
   readonly presetUnits: ReadonlyArray<{ value: string; labelKey: string }> = [
     { value: 'Kg', labelKey: '::Pantry:Unit:Kg' },
     { value: 'g', labelKey: '::Pantry:Unit:G' },
@@ -182,10 +165,24 @@ export class PantryComponent {
   isCreating = signal(false);
   createServerError = signal<string | null>(null);
 
-  isNewProductPanelOpen = signal(false);
-  isCreatingProduct = signal(false);
-  newProductServerError = signal<string | null>(null);
-  newProductForm = signal<FormGroup>(this.buildNewProductForm());
+  selectedCategory = signal<ItemCategory | null>(null);
+  selectedState = signal<PantryItemState | null>(null);
+  selectedExpired = signal<boolean | null>(null);
+  selectedCategoryValue = computed(() =>
+    this.selectedCategory() === null ? '' : String(this.selectedCategory()),
+  );
+  selectedStateValue = computed(() =>
+    this.selectedState() === null ? '' : String(this.selectedState()),
+  );
+  selectedExpiredValue = computed(() =>
+    this.selectedExpired() === null ? '' : String(this.selectedExpired()),
+  );
+  hasActiveFilters = computed(
+    () =>
+      this.selectedCategory() !== null ||
+      this.selectedState() !== null ||
+      this.selectedExpired() !== null,
+  );
 
   consumingItem = signal<PantryItemDto | undefined>(undefined);
   consumeForm = signal<FormGroup>(this.buildConsumeForm());
@@ -202,19 +199,32 @@ export class PantryComponent {
     this.list.query$
       .pipe(
         tap(() => this.viewStatus.set('loading')),
-        switchMap(query =>
-          this.pantryService.getList(query as PagedAndSortedResultRequestDto, { skipHandleError: true }).pipe(
+        switchMap(query => {
+          const baseQuery = query as PagedAndSortedResultRequestDto;
+          const input: GetPantryListInput = {
+            ...baseQuery,
+            category: this.selectedCategory() ?? undefined,
+            state: this.selectedState() ?? undefined,
+            isExpired: this.selectedExpired() ?? undefined,
+          };
+          return this.pantryService.getList(input, { skipHandleError: true }).pipe(
             tap(res => {
-              this.pantryItems.set(res.items ?? []);
-              this.totalCount.set(res.totalCount ?? 0);
-              this.viewStatus.set((res.totalCount ?? 0) > 0 ? 'results' : 'empty');
+              const items = res.items ?? [];
+              const total = res.totalCount ?? 0;
+              if (items.length === 0 && total > 0 && this.list.page > 0) {
+                this.list.page = Math.max(0, Math.ceil(total / this.pageSize) - 1);
+                return;
+              }
+              this.pantryItems.set(items);
+              this.totalCount.set(total);
+              this.viewStatus.set(total > 0 ? 'results' : 'empty');
             }),
             catchError(() => {
               this.viewStatus.set('error');
               return of(null);
             }),
-          ),
-        ),
+          );
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -252,6 +262,42 @@ export class PantryComponent {
 
   retry() {
     this.list.get();
+  }
+
+  onCategoryFilterChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.selectedCategory.set(value === '' ? null : (Number(value) as ItemCategory));
+    this.applyFilters();
+  }
+
+  onStateFilterChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.selectedState.set(value === '' ? null : (Number(value) as PantryItemState));
+    this.applyFilters();
+  }
+
+  onExpiredFilterChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.selectedExpired.set(value === '' ? null : value === 'true');
+    this.applyFilters();
+  }
+
+  clearFilters(): void {
+    if (!this.hasActiveFilters()) {
+      return;
+    }
+    this.selectedCategory.set(null);
+    this.selectedState.set(null);
+    this.selectedExpired.set(null);
+    this.applyFilters();
+  }
+
+  private applyFilters(): void {
+    if (this.list.page > 0) {
+      this.list.page = 0;
+    } else {
+      this.list.get();
+    }
   }
 
   isActive(item: PantryItemDto): boolean {
@@ -354,9 +400,6 @@ export class PantryComponent {
   openCreateModal(preselectProductId?: string): void {
     this.pendingPreselectProductId = preselectProductId?.trim() || null;
     this.createServerError.set(null);
-    this.isNewProductPanelOpen.set(false);
-    this.newProductServerError.set(null);
-    this.newProductForm.set(this.buildNewProductForm());
     this.createForm.set(this.buildCreateForm());
     this.isCreateModalOpen.set(true);
     this.loadProducts();
@@ -367,65 +410,7 @@ export class PantryComponent {
     if (!visible) {
       this.productsLoadSub?.unsubscribe();
       this.pendingPreselectProductId = null;
-      this.isNewProductPanelOpen.set(false);
-      this.newProductServerError.set(null);
     }
-  }
-
-  toggleNewProductPanel(): void {
-    const next = !this.isNewProductPanelOpen();
-    this.isNewProductPanelOpen.set(next);
-    this.newProductServerError.set(null);
-    if (next) {
-      this.newProductForm.set(this.buildNewProductForm());
-    }
-  }
-
-  generateInternalBarcode(): void {
-    this.newProductForm().get('barcode')?.setValue(this.buildLocalBarcode());
-  }
-
-  submitNewProduct(): void {
-    const form = this.newProductForm();
-    if (form.invalid || this.isCreatingProduct()) {
-      form.markAllAsTouched();
-      return;
-    }
-
-    const raw = form.getRawValue() as NewProductFormValue;
-    const trimmedBarcode = raw.barcode?.trim();
-    const dto: CreateProductDto = {
-      name: (raw.name ?? '').trim(),
-      category: Number(raw.category) as ItemCategory,
-      brand: raw.brand?.trim() ? raw.brand.trim() : null,
-      barcode: trimmedBarcode || this.buildLocalBarcode(),
-    };
-
-    this.isCreatingProduct.set(true);
-    this.newProductServerError.set(null);
-    this.productService.create(dto, { skipHandleError: true }).subscribe({
-      next: created => {
-        this.isCreatingProduct.set(false);
-        this.availableProducts.update(items => {
-          const filtered = items.filter(p => p.id !== created.id);
-          return [...filtered, created].sort((a, b) =>
-            (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' }),
-          );
-        });
-        this.productsStatus.set('results');
-        const productControl = this.createForm().get('productId');
-        productControl?.enable({ emitEvent: false });
-        if (created.id) {
-          productControl?.setValue(created.id);
-          productControl?.markAsTouched();
-        }
-        this.isNewProductPanelOpen.set(false);
-      },
-      error: () => {
-        this.isCreatingProduct.set(false);
-        this.newProductServerError.set('::Pantry:NewProduct:SaveError');
-      },
-    });
   }
 
   onUnitSelectionChange(formGroup: FormGroup): void {
@@ -535,18 +520,6 @@ export class PantryComponent {
     );
   }
 
-  private buildNewProductForm(): FormGroup {
-    return this.fb.group({
-      name: [
-        '',
-        [Validators.required, nonWhitespaceValidator, Validators.maxLength(MAX_PRODUCT_NAME_LENGTH)],
-      ],
-      category: [null as ItemCategory | null, [Validators.required]],
-      brand: ['', [Validators.maxLength(MAX_PRODUCT_BRAND_LENGTH)]],
-      barcode: ['', [Validators.maxLength(MAX_PRODUCT_BARCODE_LENGTH)]],
-    });
-  }
-
   private buildConsumeForm(): FormGroup {
     return this.fb.group({
       consumedDate: [this.todayLocalIso(), [Validators.required, calendarDateValidator]],
@@ -559,12 +532,6 @@ export class PantryComponent {
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
-  }
-
-  private buildLocalBarcode(): string {
-    const timestampPart = Date.now().toString(36).toUpperCase();
-    const randomPart = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `LOCAL-${timestampPart}-${randomPart}`.slice(0, MAX_PRODUCT_BARCODE_LENGTH);
   }
 
   private resolveUnitFormState(unitValue: string | null | undefined): {
@@ -639,10 +606,10 @@ export class PantryComponent {
     this.isSaving.set(true);
     this.serverError.set(null);
     this.pantryService.update(item.id, input, { skipHandleError: true }).subscribe({
-      next: updated => {
-        this.pantryItems.update(items => items.map(i => (i.id === updated.id ? updated : i)));
+      next: () => {
         this.isSaving.set(false);
         this.isModalOpen.set(false);
+        this.list.get();
       },
       error: () => {
         // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
@@ -692,11 +659,11 @@ export class PantryComponent {
     this.isConsuming.set(true);
     this.consumeServerError.set(null);
     this.pantryService.consume(item.id, input, { skipHandleError: true }).subscribe({
-      next: updated => {
-        // El registro se conserva como historial (Regla de Negocio 6); solo cambia su estado.
-        this.pantryItems.update(items => items.map(i => (i.id === updated.id ? updated : i)));
+      next: () => {
+        // El registro se conserva como historial (Regla de Negocio 6); recargamos para respetar orden y filtros.
         this.isConsuming.set(false);
         this.isConsumeModalOpen.set(false);
+        this.list.get();
       },
       error: () => {
         this.isConsuming.set(false);

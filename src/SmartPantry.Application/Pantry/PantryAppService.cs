@@ -38,30 +38,105 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         return await MapToDtoAsync(item);
     }
 
-    public async Task<PagedResultDto<PantryItemDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<PantryItemDto>> GetListAsync(GetPantryListInput input)
     {
         var currentUserId = CurrentUser.GetId();
-        var queryable = await _pantryItemRepository.GetQueryableAsync();
-        var userQuery = queryable.Where(x => x.UserId == currentUserId);
+        var today = _expirationManager.GetArgentinaLocalDate();
 
-        var totalCount = await AsyncExecuter.CountAsync(userQuery);
+        var pantryQueryable = await _pantryItemRepository.GetQueryableAsync();
+        var productQueryable = await _productRepository.GetQueryableAsync();
 
-        var pagedQuery = userQuery
-            .OrderBy(input.Sorting.IsNullOrWhiteSpace() ? "CreationTime desc" : input.Sorting)
-            .Skip(input.SkipCount)
-            .Take(input.MaxResultCount);
+        var query =
+            from item in pantryQueryable
+            join product in productQueryable on item.ProductId equals product.Id
+            where item.UserId == currentUserId
+            select new { Item = item, Product = product };
 
-        var items = await AsyncExecuter.ToListAsync(pagedQuery);
-        if (items.Count == 0)
+        if (input.Category.HasValue)
+        {
+            var category = input.Category.Value;
+            query = query.Where(x => x.Product.Category == category);
+        }
+
+        if (input.State.HasValue)
+        {
+            var state = input.State.Value;
+            query = query.Where(x => x.Item.State == state);
+        }
+
+        if (input.IsExpired == true)
+        {
+            query = query.Where(x =>
+                x.Item.State == PantryItemState.Active &&
+                x.Item.ExpirationDate != null &&
+                x.Item.ExpirationDate < today);
+        }
+        else if (input.IsExpired == false)
+        {
+            query = query.Where(x =>
+                x.Item.State != PantryItemState.Active ||
+                x.Item.ExpirationDate == null ||
+                x.Item.ExpirationDate >= today);
+        }
+
+        var totalCount = await AsyncExecuter.CountAsync(query);
+        if (totalCount == 0)
+        {
+            return new PagedResultDto<PantryItemDto>(0, new List<PantryItemDto>());
+        }
+
+        List<(PantryItem Item, Product? Product)> pagedRows;
+        if (input.Sorting.IsNullOrWhiteSpace())
+        {
+            var orderedQuery = query
+                .OrderBy(x =>
+                    x.Item.State == PantryItemState.Active ? 0 :
+                    x.Item.State == PantryItemState.Consumed ? 1 : 2)
+                .ThenBy(x =>
+                    x.Item.State == PantryItemState.Active
+                        ? (x.Item.ExpirationDate == null ? 0 : 1)
+                        : x.Item.State == PantryItemState.Consumed
+                            ? (x.Item.ConsumedDate == null ? 0 : 1)
+                            : 0)
+                .ThenBy(x => x.Item.State == PantryItemState.Active ? x.Item.ExpirationDate : null)
+                .ThenByDescending(x => x.Item.State == PantryItemState.Consumed ? x.Item.ConsumedDate : null)
+                .ThenBy(x => x.Product.Name)
+                .Skip(input.SkipCount)
+                .Take(input.MaxResultCount);
+
+            var rows = await AsyncExecuter.ToListAsync(orderedQuery);
+            pagedRows = rows.Select(r => (r.Item, (Product?)r.Product)).ToList();
+        }
+        else
+        {
+            var items = await AsyncExecuter.ToListAsync(
+                query.Select(x => x.Item)
+                    .OrderBy(input.Sorting)
+                    .Skip(input.SkipCount)
+                    .Take(input.MaxResultCount));
+
+            if (items.Count == 0)
+            {
+                return new PagedResultDto<PantryItemDto>(totalCount, new List<PantryItemDto>());
+            }
+
+            var productIds = items.Select(x => x.ProductId).Distinct().ToList();
+            var products = await _productRepository.GetListAsync(x => productIds.Contains(x.Id));
+            var productDict = products.ToDictionary(p => p.Id);
+
+            pagedRows = items.Select(item =>
+            {
+                productDict.TryGetValue(item.ProductId, out var product);
+                return (item, product);
+            }).ToList();
+        }
+
+        if (pagedRows.Count == 0)
         {
             return new PagedResultDto<PantryItemDto>(totalCount, new List<PantryItemDto>());
         }
 
-        var productIds = items.Select(x => x.ProductId).Distinct().ToList();
-        var products = await _productRepository.GetListAsync(x => productIds.Contains(x.Id));
-        var productDict = products.ToDictionary(p => p.Id);
-
-        var itemIds = items.Select(x => x.Id).Distinct().ToList();
+        var itemIds = pagedRows.Select(x => x.Item.Id).Distinct().ToList();
         var activeWarnings = await _warningRepository.GetListAsync(
             w => itemIds.Contains(w.PantryItemId) && w.IsActive);
         var warningsDict = activeWarnings
@@ -70,16 +145,13 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
                 g => g.Key,
                 g => (IReadOnlyList<PantryItemWarning>)g.OrderBy(w => w.CreationTime).ToList());
 
-        var today = _expirationManager.GetArgentinaLocalDate();
-
-        var dtos = items.Select(item =>
+        var dtos = pagedRows.Select(row =>
         {
-            productDict.TryGetValue(item.ProductId, out var product);
-            warningsDict.TryGetValue(item.Id, out var itemWarnings);
+            warningsDict.TryGetValue(row.Item.Id, out var itemWarnings);
 
             return BuildPantryItemDto(
-                item,
-                product,
+                row.Item,
+                row.Product,
                 itemWarnings ?? Array.Empty<PantryItemWarning>(),
                 today);
         }).ToList();

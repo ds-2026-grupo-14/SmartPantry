@@ -55,7 +55,6 @@ describe('PantryComponent (Capa 7)', () => {
   };
   let productServiceMock: {
     getList: ReturnType<typeof vi.fn>;
-    create: ReturnType<typeof vi.fn>;
   };
   let routerMock: {
     navigate: ReturnType<typeof vi.fn>;
@@ -112,7 +111,6 @@ describe('PantryComponent (Capa 7)', () => {
 
     productServiceMock = {
       getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
-      create: vi.fn(),
     };
 
     routerMock = {
@@ -311,8 +309,8 @@ describe('PantryComponent (Capa 7)', () => {
     expect(pantryServiceMock.delete).not.toHaveBeenCalled();
   });
 
-  // 8. Successful update closes modal and updates item
-  it('should update item and close modal when form is valid on save', () => {
+  // 8. Successful update closes modal and reloads list from server
+  it('should update item, close modal and reload list when form is valid on save', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
@@ -330,6 +328,7 @@ describe('PantryComponent (Capa 7)', () => {
       expirationDate: '2026-12-01T00:00:00Z',
     };
     pantryServiceMock.update.mockReturnValue(of(updatedItem));
+    const callsBeforeSave = pantryServiceMock.getList.mock.calls.length;
 
     component.save();
 
@@ -344,6 +343,13 @@ describe('PantryComponent (Capa 7)', () => {
       { skipHandleError: true },
     );
     expect(component.isModalOpen()).toBe(false);
+    expect(pantryServiceMock.getList.mock.calls.length).toBeGreaterThan(callsBeforeSave);
+
+    getListSubject.next({
+      items: [updatedItem, sampleItems[1], sampleItems[2]],
+      totalCount: sampleItems.length,
+    });
+    fixture.detectChanges();
     expect(component.pantryItems().find(i => i.id === 'item-1')?.quantity).toBe(5);
   });
 
@@ -371,8 +377,8 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.form().value.unit).toBe('cajas');
   });
 
-  // 10. Mark as consumed opens date modal, updates state with consumedDate and preserves item (Regla de Negocio 6)
-  it('should mark item as consumed with date and preserve record in list (Regla de Negocio 6)', () => {
+  // 10. Mark as consumed opens date modal, reloads list with consumedDate and preserves item (Regla de Negocio 6)
+  it('should mark item as consumed with date, reload list and preserve record (Regla de Negocio 6)', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
@@ -389,6 +395,7 @@ describe('PantryComponent (Capa 7)', () => {
       consumedDate: '2026-12-04T00:00:00Z',
     };
     pantryServiceMock.consume.mockReturnValue(of(consumedItem));
+    const callsBeforeConsume = pantryServiceMock.getList.mock.calls.length;
 
     component.submitConsume();
 
@@ -398,6 +405,14 @@ describe('PantryComponent (Capa 7)', () => {
       { skipHandleError: true },
     );
     expect(component.isConsumeModalOpen()).toBe(false);
+    expect(pantryServiceMock.getList.mock.calls.length).toBeGreaterThan(callsBeforeConsume);
+
+    getListSubject.next({
+      items: [sampleItems[1], consumedItem, sampleItems[2]],
+      totalCount: sampleItems.length,
+    });
+    fixture.detectChanges();
+
     const itemInState = component.pantryItems().find(i => i.id === 'item-1');
     expect(itemInState).toBeDefined();
     expect(itemInState?.state).toBe(PantryItemState.Consumed);
@@ -456,49 +471,97 @@ describe('PantryComponent (Capa 7)', () => {
     );
   });
 
-  // 10d. Inline new catalog product creation inside Create modal
-  it('should create new catalog product inline with auto-generated barcode and select it', () => {
+  // 10d. No inline manual product creation in Create modal
+  it('should not render inline manual product creation form or toggle in create modal', () => {
     fixture.detectChanges();
     getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
     fixture.detectChanges();
 
     component.openCreateModal();
-    expect(component.isCreateModalOpen()).toBe(true);
+    fixture.detectChanges();
 
-    component.toggleNewProductPanel();
-    expect(component.isNewProductPanelOpen()).toBe(true);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.pantry-new-product-toggle')).toBeNull();
+    expect(compiled.querySelector('.pantry-new-product-panel')).toBeNull();
+  });
 
-    component.newProductForm().patchValue({
-      name: 'Alfajor Triple',
-      category: ItemCategory.Snacks,
-      brand: 'Havanna',
-      barcode: '',
-    });
+  // 10e. Filters: Category, State (Active/Consumed only) & Expiration + reset page to 1
+  it('should offer only Active and Consumed in state filter, send combined filters and reset page', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
 
-    productServiceMock.create.mockReturnValue(
-      of({
-        id: 'prod-alfajor',
-        name: 'Alfajor Triple',
-        category: ItemCategory.Snacks,
-        brand: 'Havanna',
-        barcode: 'LOCAL-TEST',
-      }),
-    );
+    const compiled = fixture.nativeElement as HTMLElement;
+    const stateSelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-state');
+    expect(stateSelect).not.toBeNull();
+    const stateValues = Array.from(stateSelect?.options ?? []).map(o => o.value);
+    expect(stateValues).toEqual(['', String(PantryItemState.Active), String(PantryItemState.Consumed)]);
 
-    component.submitNewProduct();
+    component.list.page = 2;
 
-    expect(productServiceMock.create).toHaveBeenCalledWith(
+    const categorySelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-category')!;
+    categorySelect.value = String(ItemCategory.Dairy);
+    categorySelect.dispatchEvent(new Event('change'));
+
+    expect(component.list.page).toBe(0);
+    expect(pantryServiceMock.getList).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        name: 'Alfajor Triple',
-        category: ItemCategory.Snacks,
-        brand: 'Havanna',
-        barcode: expect.stringMatching(/^LOCAL-/),
+        category: ItemCategory.Dairy,
+        state: undefined,
+        isExpired: undefined,
       }),
       { skipHandleError: true },
     );
-    expect(component.availableProducts().some(p => p.id === 'prod-alfajor')).toBe(true);
-    expect(component.createForm().get('productId')?.value).toBe('prod-alfajor');
-    expect(component.isNewProductPanelOpen()).toBe(false);
+
+    stateSelect!.value = String(PantryItemState.Active);
+    stateSelect!.dispatchEvent(new Event('change'));
+
+    const expSelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-expiration')!;
+    expSelect.value = 'false';
+    expSelect.dispatchEvent(new Event('change'));
+
+    expect(pantryServiceMock.getList).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        category: ItemCategory.Dairy,
+        state: PantryItemState.Active,
+        isExpired: false,
+      }),
+      { skipHandleError: true },
+    );
+  });
+
+  // 10f. Filtered empty state & clear filters
+  it('should show filtered empty state when filters yield 0 items and reset on clear', () => {
+    fixture.detectChanges();
+    getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const categorySelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-category')!;
+    categorySelect.value = String(ItemCategory.Frozen);
+    categorySelect.dispatchEvent(new Event('change'));
+
+    getListSubject.next({ items: [], totalCount: 0 });
+    fixture.detectChanges();
+
+    expect(component.viewStatus()).toBe('empty');
+    expect(compiled.textContent).toContain('::Pantry:EmptyFiltered');
+    expect(compiled.textContent).not.toContain('::Pantry:Empty\n');
+
+    const clearBtn = compiled.querySelector<HTMLButtonElement>('.pantry-clear-filters');
+    expect(clearBtn).not.toBeNull();
+    expect(clearBtn?.disabled).toBe(false);
+    clearBtn?.click();
+
+    expect(component.hasActiveFilters()).toBe(false);
+    expect(pantryServiceMock.getList).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        category: undefined,
+        state: undefined,
+        isExpired: undefined,
+      }),
+      { skipHandleError: true },
+    );
   });
 
   // 11. calendarDateValidator logic
