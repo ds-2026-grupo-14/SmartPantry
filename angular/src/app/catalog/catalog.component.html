@@ -1,18 +1,52 @@
 <section class="catalog-page d-flex flex-column gap-3">
   <!-- Encabezado principal -->
   <div class="card shadow-sm border-0">
-    <div class="card-body">
-      <h1 class="h3 fw-bold mb-2">
-        {{ '::Catalog:Title' | abpLocalization }}
-      </h1>
-      <p class="text-muted mb-0">
-        {{ '::Catalog:Subtitle' | abpLocalization }}
-      </p>
+    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <h1 class="h3 fw-bold mb-2">
+          {{ '::Catalog:Title' | abpLocalization }}
+        </h1>
+        <p class="text-muted mb-0">
+          {{ '::Catalog:Subtitle' | abpLocalization }}
+        </p>
+      </div>
+
+      <button
+        id="catalog-manual-add-btn"
+        type="button"
+        class="btn btn-primary"
+        (click)="openManualModal()"
+      >
+        <i class="fa-solid fa-plus me-2" aria-hidden="true"></i>{{ '::Catalog:ManualAddButton' | abpLocalization }}
+      </button>
     </div>
   </div>
 
   <!-- Aviso ético obligatorio (BR-001) -->
   <app-medical-disclaimer />
+
+  @if (lastCreatedManualProduct(); as created) {
+    <div
+      class="alert alert-success alert-dismissible fade show d-flex align-items-center justify-content-between gap-2 mb-0"
+      role="status"
+    >
+      <div>
+        <i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>
+        <span>
+          {{
+            '::Catalog:ManualModal:SuccessBanner'
+              | abpLocalization : (created.name ?? '') : (created.barcode ?? '')
+          }}
+        </span>
+      </div>
+      <button
+        type="button"
+        class="btn-close position-static ms-2"
+        [attr.aria-label]="'::Catalog:Close' | abpLocalization"
+        (click)="dismissManualSuccess()"
+      ></button>
+    </div>
+  }
 
   <!-- Tarjeta de búsqueda dual -->
   <div class="card shadow-sm border-0">
@@ -164,8 +198,22 @@
     }
 
     @case ('empty') {
-      <div class="alert alert-info mb-0" role="status">
-        {{ emptyMessageKey() | abpLocalization }}
+      <div
+        class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-3 mb-0"
+        role="status"
+      >
+        <div>
+          <div class="fw-semibold">{{ emptyMessageKey() | abpLocalization }}</div>
+          <small class="text-muted">{{ '::Catalog:ManualAddHint' | abpLocalization }}</small>
+        </div>
+        <button
+          id="catalog-empty-manual-add-btn"
+          type="button"
+          class="btn btn-outline-primary btn-sm"
+          (click)="openManualModalFromEmptyState()"
+        >
+          <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>{{ '::Catalog:ManualAddButton' | abpLocalization }}
+        </button>
       </div>
     }
 
@@ -303,4 +351,13 @@
   [saveError]="saveError()"
   (visibleChange)="onDetailModalVisibleChange($event)"
   (saveProduct)="onSaveProduct($event)"
+/>
+
+<app-manual-product-modal
+  [visible]="isManualModalOpen()"
+  [initialBarcode]="manualInitialBarcode()"
+  [isSaving]="isSavingManual()"
+  [saveError]="manualSaveError()"
+  (visibleChange)="onManualModalVisibleChange($event)"
+  (submitProduct)="onCreateManualProduct($event)"
 />

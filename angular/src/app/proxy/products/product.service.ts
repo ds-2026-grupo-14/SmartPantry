@@ -1,4 +1,4 @@
-import type { CreateProductDto, ProductDto, SaveExternalProductDto, UpdateProductDto } from './models';
+import type { CreateManualProductDto, CreateProductDto, ProductDto, SaveExternalProductDto, UpdateProductDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -16,6 +16,16 @@ export class ProductService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: '/api/app/product',
+      body: input,
+    },
+    { apiName: this.apiName,...config });
+  
+
+  createManual = (input: CreateManualProductDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ProductDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/product/manual',
       body: input,
     },
     { apiName: this.apiName,...config });

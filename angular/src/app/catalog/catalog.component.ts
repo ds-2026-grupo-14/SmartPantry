@@ -17,13 +17,21 @@ import {
   ExternalProductQueryStatus,
 } from '../proxy/external-product-catalog';
 import { DietaryVerificationStatus } from '../proxy/preferences';
-import { ProductService, SaveExternalProductDto } from '../proxy/products';
+import {
+  CreateManualProductDto,
+  ProductDto,
+  ProductService,
+  SaveExternalProductDto,
+} from '../proxy/products';
 import { MedicalDisclaimerComponent } from '../shared/components/medical-disclaimer/medical-disclaimer.component';
+import { ManualProductModalComponent } from './manual-product-modal/manual-product-modal.component';
 import { ProductDetailModalComponent } from './product-detail-modal/product-detail-modal.component';
 import {
   CATALOG_PAGE_SIZE,
+  DUPLICATE_PRODUCT_BARCODE_ERROR_CODE,
   MAX_SEARCH_QUERY_LENGTH,
   MIN_SEARCH_QUERY_LENGTH,
+  extractAbpErrorCode,
   getDietaryBadgeClass,
   getDietaryStatusLocalizationKey,
   getNormalizedNutriScore,
@@ -31,6 +39,7 @@ import {
   getNutriScoreBadgeClass,
   getValidNovaGroup,
   hasNonEmptyText,
+  normalizeOptionalText,
   trimmedBarcodeValidator,
   trimmedMaxLengthValidator,
   trimmedMinLengthValidator,
@@ -55,6 +64,7 @@ type CatalogSearchRequest =
     LocalizationPipe,
     MedicalDisclaimerComponent,
     ProductDetailModalComponent,
+    ManualProductModalComponent,
   ],
 })
 export class CatalogComponent {
@@ -77,6 +87,12 @@ export class CatalogComponent {
   readonly saveSuccessMessage = signal<string | null>(null);
   readonly saveError = signal<string | null>(null);
   readonly failedCardImages = signal<ReadonlySet<string>>(new Set());
+
+  readonly isManualModalOpen = signal(false);
+  readonly manualInitialBarcode = signal<string | null>(null);
+  readonly isSavingManual = signal(false);
+  readonly manualSaveError = signal<string | null>(null);
+  readonly lastCreatedManualProduct = signal<ProductDto | null>(null);
 
   readonly errorMessageKey = computed(() => {
     switch (this.queryStatus()) {
@@ -283,6 +299,77 @@ export class CatalogComponent {
         error: () => {
           this.saveError.set('::Catalog:SaveError');
           this.isSaving.set(false);
+        },
+      });
+  }
+
+  openManualModal(prefillBarcode?: string | null): void {
+    this.manualSaveError.set(null);
+    this.manualInitialBarcode.set(normalizeOptionalText(prefillBarcode));
+    this.isManualModalOpen.set(true);
+  }
+
+  openManualModalFromEmptyState(): void {
+    const prefill =
+      this.searchMode() === 'barcode' && this.lastRequest?.mode === 'barcode'
+        ? this.lastRequest.barcode
+        : null;
+    this.openManualModal(prefill);
+  }
+
+  onManualModalVisibleChange(visible: boolean): void {
+    if (!visible && this.isSavingManual()) {
+      return;
+    }
+
+    this.isManualModalOpen.set(visible);
+    if (!visible) {
+      this.manualSaveError.set(null);
+      this.manualInitialBarcode.set(null);
+    }
+  }
+
+  dismissManualSuccess(): void {
+    this.lastCreatedManualProduct.set(null);
+  }
+
+  onCreateManualProduct(dto: CreateManualProductDto): void {
+    if (this.isSavingManual()) {
+      return;
+    }
+
+    this.isSavingManual.set(true);
+    this.manualSaveError.set(null);
+
+    this.productService
+      .createManual(dto, { skipHandleError: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: saved => {
+          const savedBarcode = normalizeOptionalText(saved.barcode);
+          if (savedBarcode && saved.id) {
+            this.products.update(items =>
+              items.map(item =>
+                item.barcode?.trim() === savedBarcode
+                  ? { ...item, internalProductId: saved.id }
+                  : item,
+              ),
+            );
+          }
+
+          this.isSavingManual.set(false);
+          this.isManualModalOpen.set(false);
+          this.manualInitialBarcode.set(null);
+          this.lastCreatedManualProduct.set(saved);
+        },
+        error: (err: unknown) => {
+          const errorCode = extractAbpErrorCode(err);
+          this.manualSaveError.set(
+            errorCode === DUPLICATE_PRODUCT_BARCODE_ERROR_CODE
+              ? '::Catalog:ManualModal:DuplicateBarcodeError'
+              : '::Catalog:ManualModal:SaveError',
+          );
+          this.isSavingManual.set(false);
         },
       });
   }

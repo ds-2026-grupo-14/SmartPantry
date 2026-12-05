@@ -365,5 +365,119 @@ public abstract class ProductAppServiceTests<TStartupModule> : SmartPantryApplic
             await _productAppService.CreateAsync(invalidInput);
         });
     }
+
+    [Fact]
+    public async Task Should_Create_Manual_Product_Without_Barcode_And_AutoGenerate_Unique_Internal_Code()
+    {
+        var first = await _productAppService.CreateManualAsync(new CreateManualProductDto
+        {
+            Barcode = "   ",
+            Name = "  Pan casero de masa madre  ",
+            Category = ItemCategory.Bakery,
+            Brand = "  Casero  ",
+            Quantity = " 750 g ",
+            Ingredients = " Harina 000, agua, masa madre, sal ",
+            Allergens = " Gluten "
+        });
+
+        var second = await _productAppService.CreateManualAsync(new CreateManualProductDto
+        {
+            Barcode = null,
+            Name = "Mermelada de frutilla casera",
+            Category = ItemCategory.CannedGoods
+        });
+
+        first.ShouldNotBeNull();
+        first.Id.ShouldNotBe(Guid.Empty);
+        first.Barcode.ShouldStartWith(ProductConsts.ManualBarcodePrefix);
+        first.Barcode.Length.ShouldBe(ProductConsts.ManualBarcodePrefix.Length + ProductConsts.ManualBarcodeSuffixLength);
+        first.Name.ShouldBe("Pan casero de masa madre");
+        first.Category.ShouldBe(ItemCategory.Bakery);
+        first.Brand.ShouldBe("Casero");
+        first.Quantity.ShouldBe("750 g");
+        first.Ingredients.ShouldBe("Harina 000, agua, masa madre, sal");
+        first.Allergens.ShouldBe("Gluten");
+
+        second.ShouldNotBeNull();
+        second.Id.ShouldNotBe(Guid.Empty);
+        second.Barcode.ShouldStartWith(ProductConsts.ManualBarcodePrefix);
+        second.Barcode.ShouldNotBe(first.Barcode);
+        second.Brand.ShouldBeNull();
+        second.Ingredients.ShouldBeNull();
+        second.Allergens.ShouldBeNull();
+
+        var persistedFirst = await _productRepository.FindAsync(first.Id);
+        persistedFirst.ShouldNotBeNull();
+        persistedFirst.Barcode.ShouldBe(first.Barcode);
+    }
+
+    [Fact]
+    public async Task Should_Create_Manual_Product_With_Provided_Numeric_Barcode()
+    {
+        var created = await _productAppService.CreateManualAsync(new CreateManualProductDto
+        {
+            Barcode = "  7799990001122  ",
+            Name = "Alfajor artesanal",
+            Category = ItemCategory.Snacks,
+            Brand = "Fábrica local",
+            Quantity = "60 g",
+            Ingredients = "Dulce de leche, harina, cacao",
+            Allergens = "Leche, gluten"
+        });
+
+        created.ShouldNotBeNull();
+        created.Id.ShouldNotBe(Guid.Empty);
+        created.Barcode.ShouldBe("7799990001122");
+        created.Name.ShouldBe("Alfajor artesanal");
+        created.Category.ShouldBe(ItemCategory.Snacks);
+    }
+
+    [Fact]
+    public async Task Should_Reject_Duplicate_Barcode_On_CreateManualAsync()
+    {
+        await _productAppService.CreateManualAsync(new CreateManualProductDto
+        {
+            Barcode = "7799990001133",
+            Name = "Dulce de batata artesanal",
+            Category = ItemCategory.Snacks
+        });
+
+        var exception = await Should.ThrowAsync<BusinessException>(async () =>
+        {
+            await _productAppService.CreateManualAsync(new CreateManualProductDto
+            {
+                Barcode = "  7799990001133  ",
+                Name = "Otro producto con mismo código",
+                Category = ItemCategory.Other
+            });
+        });
+
+        exception.Code.ShouldBe(SmartPantryDomainErrorCodes.DuplicateProductBarcode);
+    }
+
+    [Theory]
+    [InlineData(null, "", ItemCategory.Bakery)]
+    [InlineData(null, "   ", ItemCategory.Bakery)]
+    [InlineData(null, "Pan casero", ItemCategory.Undefined)]
+    [InlineData("ABC-123", "Pan casero", ItemCategory.Bakery)]
+    [InlineData("MANUAL-123456789012", "Pan casero", ItemCategory.Bakery)]
+    [InlineData("123456789012345678901234567890123", "Pan casero", ItemCategory.Bakery)]
+    public async Task Should_Reject_Invalid_Input_On_CreateManualAsync(
+        string? barcode,
+        string name,
+        ItemCategory category)
+    {
+        var invalidInput = new CreateManualProductDto
+        {
+            Barcode = barcode,
+            Name = name,
+            Category = category
+        };
+
+        await Should.ThrowAsync<AbpValidationException>(async () =>
+        {
+            await _productAppService.CreateManualAsync(invalidInput);
+        });
+    }
 }
 

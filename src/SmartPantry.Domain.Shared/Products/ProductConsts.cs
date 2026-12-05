@@ -17,4 +17,6 @@ public static class ProductConsts
     public const int MaxNutriScoreLength = 1;
     public const int MinNovaGroup = 1;
     public const int MaxNovaGroup = 4;
+    public const string ManualBarcodePrefix = "MANUAL-";
+    public const int ManualBarcodeSuffixLength = 12;
 }

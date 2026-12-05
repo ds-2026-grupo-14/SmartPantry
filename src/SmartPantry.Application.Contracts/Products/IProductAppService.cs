@@ -15,4 +15,5 @@ public interface IProductAppService :
         UpdateProductDto>
 {
     Task<ProductDto> SaveFromExternalAsync(SaveExternalProductDto input);
+    Task<ProductDto> CreateManualAsync(CreateManualProductDto input);
 }

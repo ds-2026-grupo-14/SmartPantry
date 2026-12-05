@@ -1,6 +1,16 @@
 import type { ItemCategory } from './item-category.enum';
 import type { EntityDto } from '@abp/ng.core';
 
+export interface CreateManualProductDto {
+  barcode?: string | null;
+  name: string;
+  category: ItemCategory;
+  brand?: string | null;
+  quantity?: string | null;
+  ingredients?: string | null;
+  allergens?: string | null;
+}
+
 export interface CreateProductDto {
   barcode: string;
   name: string;

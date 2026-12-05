@@ -149,4 +149,62 @@ public class ProductAppService :
 
         return await MapToGetOutputDtoAsync(existing);
     }
+
+    public async Task<ProductDto> CreateManualAsync(CreateManualProductDto input)
+    {
+        var trimmedBarcode = input.Barcode?.Trim();
+        string resolvedBarcode;
+
+        if (!string.IsNullOrEmpty(trimmedBarcode))
+        {
+            var existing = await Repository.FindAsync(x => x.Barcode == trimmedBarcode);
+            if (existing is not null)
+            {
+                throw new BusinessException(SmartPantryDomainErrorCodes.DuplicateProductBarcode);
+            }
+
+            resolvedBarcode = trimmedBarcode;
+        }
+        else
+        {
+            resolvedBarcode = await GenerateUniqueManualBarcodeAsync();
+        }
+
+        var product = new Product(
+            GuidGenerator.Create(),
+            resolvedBarcode,
+            input.Name,
+            input.Category,
+            input.Brand,
+            input.Quantity,
+            input.Ingredients,
+            input.Allergens
+        );
+
+        await Repository.InsertAsync(product, autoSave: true);
+
+        return await MapToGetOutputDtoAsync(product);
+    }
+
+    private async Task<string> GenerateUniqueManualBarcodeAsync()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var suffix = Guid.NewGuid()
+                .ToString("N")[..ProductConsts.ManualBarcodeSuffixLength]
+                .ToUpperInvariant();
+            var candidate = $"{ProductConsts.ManualBarcodePrefix}{suffix}";
+
+            if (await Repository.FindAsync(x => x.Barcode == candidate) is null)
+            {
+                return candidate;
+            }
+        }
+
+        var fallbackLength = ProductConsts.MaxBarcodeLength - ProductConsts.ManualBarcodePrefix.Length;
+        var fallbackSuffix = Guid.NewGuid()
+            .ToString("N")[..fallbackLength]
+            .ToUpperInvariant();
+        return $"{ProductConsts.ManualBarcodePrefix}{fallbackSuffix}";
+    }
 }

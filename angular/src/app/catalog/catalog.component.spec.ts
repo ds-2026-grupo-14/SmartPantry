@@ -29,11 +29,14 @@ import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
 import { DietaryAlertComponent } from '../shared/components/dietary-alert/dietary-alert.component';
 import { MedicalDisclaimerComponent } from '../shared/components/medical-disclaimer/medical-disclaimer.component';
 import { CatalogComponent } from './catalog.component';
+import { ManualProductModalComponent } from './manual-product-modal/manual-product-modal.component';
 import { ProductDetailModalComponent } from './product-detail-modal/product-detail-modal.component';
 import {
   CATALOG_PAGE_SIZE,
+  DUPLICATE_PRODUCT_BARCODE_ERROR_CODE,
   MAX_SEARCH_QUERY_LENGTH,
   MIN_SEARCH_QUERY_LENGTH,
+  extractAbpErrorCode,
   getDietaryAlertClass,
   getDietaryBadgeClass,
   getDietaryStatusLocalizationKey,
@@ -54,8 +57,11 @@ import {
   standalone: true,
 })
 class MockLocalizationPipe implements PipeTransform {
-  transform(key: string | null | undefined): string {
-    return key ?? '';
+  transform(key: string | null | undefined, ...params: string[]): string {
+    if (!key) {
+      return '';
+    }
+    return params.length > 0 ? `${key}:${params.join('|')}` : key;
   }
 }
 
@@ -111,6 +117,7 @@ describe('CatalogComponent (B1-T08)', () => {
   };
   let productServiceMock: {
     saveFromExternal: ReturnType<typeof vi.fn>;
+    createManual: ReturnType<typeof vi.fn>;
   };
 
   const fullProduct: ExternalProductDto = {
@@ -183,6 +190,7 @@ describe('CatalogComponent (B1-T08)', () => {
 
     productServiceMock = {
       saveFromExternal: vi.fn(),
+      createManual: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
@@ -205,6 +213,10 @@ describe('CatalogComponent (B1-T08)', () => {
         add: { imports: [MockLocalizationPipe] },
       })
       .overrideComponent(ProductDetailModalComponent, {
+        remove: { imports: [LocalizationPipe, ModalComponent, ModalCloseDirective] },
+        add: { imports: [MockLocalizationPipe, MockModalComponent, MockModalCloseDirective] },
+      })
+      .overrideComponent(ManualProductModalComponent, {
         remove: { imports: [LocalizationPipe, ModalComponent, ModalCloseDirective] },
         add: { imports: [MockLocalizationPipe, MockModalComponent, MockModalCloseDirective] },
       })
@@ -916,6 +928,168 @@ describe('CatalogComponent (B1-T08)', () => {
     expect(component.isDetailModalOpen()).toBe(false);
     expect(component.saveError()).toBeNull();
   });
+
+  // 13. Manual homemade product creation (without barcode) from header button
+  it('should create a manual homemade product without barcode and show confirmation banner', () => {
+    const createdHomemade: ProductDto = {
+      id: 'manual-prod-1',
+      barcode: 'MANUAL-A1B2C3D4E5F6',
+      name: 'Pan casero de masa madre',
+      category: ItemCategory.Bakery,
+      brand: 'Casero',
+      quantity: '750 g',
+      ingredients: 'Harina, agua, sal',
+      allergens: 'Gluten',
+    };
+    productServiceMock.createManual.mockReturnValue(of(createdHomemade));
+
+    const el = fixture.nativeElement as HTMLElement;
+    const openBtn = el.querySelector<HTMLButtonElement>('#catalog-manual-add-btn');
+    expect(openBtn).not.toBeNull();
+    openBtn!.click();
+    fixture.detectChanges();
+
+    expect(component.isManualModalOpen()).toBe(true);
+
+    const modalDebug = fixture.debugElement.query(By.directive(ManualProductModalComponent));
+    const modalInstance = modalDebug.componentInstance as ManualProductModalComponent;
+
+    // Submit button disabled before required fields are filled
+    const submitBtn = el.querySelector<HTMLButtonElement>('#manual-product-submit-btn');
+    expect(submitBtn?.disabled).toBe(true);
+
+    // Fill form without barcode (homemade)
+    modalInstance.manualForm.setValue({
+      name: '  Pan casero de masa madre  ',
+      category: ItemCategory.Bakery,
+      barcode: '   ',
+      brand: '  Casero  ',
+      quantity: ' 750 g ',
+      ingredients: ' Harina, agua, sal ',
+      allergens: ' Gluten ',
+    });
+    fixture.detectChanges();
+
+    expect(submitBtn?.disabled).toBe(false);
+    submitBtn!.click();
+    fixture.detectChanges();
+
+    expect(productServiceMock.createManual).toHaveBeenCalledWith(
+      {
+        barcode: null,
+        name: 'Pan casero de masa madre',
+        category: ItemCategory.Bakery,
+        brand: 'Casero',
+        quantity: '750 g',
+        ingredients: 'Harina, agua, sal',
+        allergens: 'Gluten',
+      },
+      { skipHandleError: true },
+    );
+    expect(component.isManualModalOpen()).toBe(false);
+    expect(component.lastCreatedManualProduct()).toEqual(createdHomemade);
+    expect(el.textContent).toContain(
+      '::Catalog:ManualModal:SuccessBanner:Pan casero de masa madre|MANUAL-A1B2C3D4E5F6',
+    );
+
+    // Dismissing confirmation banner clears state
+    component.dismissManualSuccess();
+    fixture.detectChanges();
+    expect(component.lastCreatedManualProduct()).toBeNull();
+  });
+
+  // 14. Opening manual modal from NotFound empty state pre-fills searched barcode and validates format
+  it('should pre-fill searched barcode when opening manual modal from NotFound empty state', () => {
+    externalCatalogServiceMock.getByBarcode.mockReturnValue(
+      of<ExternalProductResultDto>({
+        status: ExternalProductQueryStatus.NotFound,
+        product: null,
+      }),
+    );
+
+    component.barcodeForm.controls.barcode.setValue('7799990001122');
+    component.searchByBarcode();
+    fixture.detectChanges();
+
+    expect(component.viewStatus()).toBe('empty');
+
+    const el = fixture.nativeElement as HTMLElement;
+    const emptyManualBtn = el.querySelector<HTMLButtonElement>('#catalog-empty-manual-add-btn');
+    expect(emptyManualBtn).not.toBeNull();
+    emptyManualBtn!.click();
+    fixture.detectChanges();
+
+    const modalDebug = fixture.debugElement.query(By.directive(ManualProductModalComponent));
+    const modalInstance = modalDebug.componentInstance as ManualProductModalComponent;
+
+    expect(component.isManualModalOpen()).toBe(true);
+    expect(modalInstance.manualForm.controls.barcode.value).toBe('7799990001122');
+
+    // Invalid non-numeric barcode fails client validation
+    modalInstance.manualForm.controls.barcode.setValue('INVALID-CODE');
+    modalInstance.manualForm.controls.barcode.markAsTouched();
+    fixture.detectChanges();
+    expect(modalInstance.manualForm.controls.barcode.hasError('barcodeFormat')).toBe(true);
+  });
+
+  // 15. Manual product save error (duplicate barcode & generic error) preserves form and prevents close while in-flight
+  it('should handle duplicate barcode and generic errors without resetting manual form and block close while saving', () => {
+    const manualSubject = new Subject<ProductDto>();
+    productServiceMock.createManual.mockReturnValue(manualSubject.asObservable());
+
+    component.openManualModal();
+    fixture.detectChanges();
+
+    const modalDebug = fixture.debugElement.query(By.directive(ManualProductModalComponent));
+    const modalInstance = modalDebug.componentInstance as ManualProductModalComponent;
+    modalInstance.manualForm.setValue({
+      name: 'Alfajor artesanal',
+      category: ItemCategory.Snacks,
+      barcode: '7799990001133',
+      brand: 'Local',
+      quantity: '60 g',
+      ingredients: '',
+      allergens: '',
+    });
+    fixture.detectChanges();
+
+    modalInstance.submit();
+    expect(component.isSavingManual()).toBe(true);
+    expect(productServiceMock.createManual).toHaveBeenCalledTimes(1);
+
+    // Duplicate in-flight submit and close attempts are ignored
+    modalInstance.submit();
+    component.onManualModalVisibleChange(false);
+    expect(productServiceMock.createManual).toHaveBeenCalledTimes(1);
+    expect(component.isManualModalOpen()).toBe(true);
+
+    // Duplicate barcode error preserves form values
+    manualSubject.error({
+      error: {
+        error: {
+          code: DUPLICATE_PRODUCT_BARCODE_ERROR_CODE,
+        },
+      },
+    });
+    fixture.detectChanges();
+
+    expect(component.isSavingManual()).toBe(false);
+    expect(component.isManualModalOpen()).toBe(true);
+    expect(component.manualSaveError()).toBe('::Catalog:ManualModal:DuplicateBarcodeError');
+    expect(modalInstance.manualForm.controls.name.value).toBe('Alfajor artesanal');
+    expect(modalInstance.manualForm.controls.barcode.value).toBe('7799990001133');
+
+    // Generic error fallback
+    productServiceMock.createManual.mockReturnValue(throwError(() => new Error('HTTP 500')));
+    modalInstance.submit();
+    fixture.detectChanges();
+    expect(component.manualSaveError()).toBe('::Catalog:ManualModal:SaveError');
+
+    // Closing once idle clears error
+    component.onManualModalVisibleChange(false);
+    expect(component.isManualModalOpen()).toBe(false);
+    expect(component.manualSaveError()).toBeNull();
+  });
 });
 
 describe('catalog.helpers', () => {
@@ -1003,5 +1177,15 @@ describe('catalog.helpers', () => {
     expect(getDietaryBadgeClass(DietaryVerificationStatus.Unverifiable)).toBe('text-bg-secondary');
     expect(getDietaryBadgeClass(DietaryVerificationStatus.Compatible)).toBe('text-bg-success');
     expect(getDietaryBadgeClass(DietaryVerificationStatus.NotConfigured)).toBe('text-bg-light');
+  });
+
+  it('should extract ABP error code safely from nested HTTP error payloads', () => {
+    expect(
+      extractAbpErrorCode({ error: { error: { code: DUPLICATE_PRODUCT_BARCODE_ERROR_CODE } } }),
+    ).toBe(DUPLICATE_PRODUCT_BARCODE_ERROR_CODE);
+    expect(extractAbpErrorCode({ error: { code: 'SmartPantry:Other' } })).toBe('SmartPantry:Other');
+    expect(extractAbpErrorCode({ code: 'DirectCode' })).toBe('DirectCode');
+    expect(extractAbpErrorCode(new Error('Network'))).toBeNull();
+    expect(extractAbpErrorCode(null)).toBeNull();
   });
 });

@@ -7,6 +7,11 @@ export const BARCODE_PATTERN = /^[0-9]{1,32}$/;
 export const MIN_SEARCH_QUERY_LENGTH = 2;
 export const MAX_SEARCH_QUERY_LENGTH = 100;
 export const MAX_PRODUCT_NAME_LENGTH = 128;
+export const MAX_PRODUCT_BRAND_LENGTH = 64;
+export const MAX_PRODUCT_QUANTITY_LENGTH = 32;
+export const MAX_PRODUCT_INGREDIENTS_LENGTH = 1024;
+export const MAX_PRODUCT_ALLERGENS_LENGTH = 256;
+export const DUPLICATE_PRODUCT_BARCODE_ERROR_CODE = 'SmartPantry:Product:DuplicateBarcode';
 
 export interface SelectableItemCategoryOption {
   value: ItemCategory;
@@ -152,4 +157,31 @@ export function getDietaryBadgeClass(status?: DietaryVerificationStatus): string
     default:
       return 'text-bg-light';
   }
+}
+
+export function extractAbpErrorCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+
+  const root = error as Record<string, unknown>;
+  const outerError =
+    typeof root['error'] === 'object' && root['error'] !== null
+      ? (root['error'] as Record<string, unknown>)
+      : null;
+
+  if (!outerError) {
+    return typeof root['code'] === 'string' ? root['code'] : null;
+  }
+
+  const innerError =
+    typeof outerError['error'] === 'object' && outerError['error'] !== null
+      ? (outerError['error'] as Record<string, unknown>)
+      : null;
+
+  if (innerError && typeof innerError['code'] === 'string') {
+    return innerError['code'];
+  }
+
+  return typeof outerError['code'] === 'string' ? outerError['code'] : null;
 }
