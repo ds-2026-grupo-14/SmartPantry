@@ -12,6 +12,7 @@ Los siguientes requerimientos ya están cerrados y probados en el repositorio ba
 - [x] **RF-04 (Administración de usuarios):** Gestión de cuentas, roles y bloqueo vía `@abp/ng.identity` y `Volo.Abp.Identity`.
 - [x] **RF-11 (Administrar despensa):** Listado paginado aislado por usuario (`403` ante terceros), edición, consumo con historial (`BR-006`) y baja física con confirmación en `PantryComponent`.
 - [x] **RF-15 (Tarea periódica de vencimientos):** `ExpirationWarningWorker` y `PantryExpirationManager` idempotentes operando sin sesión de usuario.
+- [x] **Infraestructura Frontend — Corrección de `yarn lint` (Angular 22 + ESLint 9 Flat Config):** Resuelto el desajuste preexistente de la plantilla base ABP 10.6.0 (que combinaba `@angular-eslint/* ~22.0.0` con `eslint ^8.0.0` / `8.57.1`, `@typescript-eslint/* ^7.0.0` y `.eslintrc.json` heredado, provocando fallo inmediato `Invalid Options: - Unknown options: stats`). Se migró `angular/` a `eslint ^9.39.0`, `@eslint/js ^9.39.0`, `angular-eslint ~22.0.0`, `@angular-eslint/builder ~22.0.0` y `typescript-eslint ^8.74.0` con configuración ESM `angular/eslint.config.js` (excluyendo `src/app/proxy/**/*`, preservando selectores `app` con excepción acotada `abp` en `footer`/specs, desactivando `prefer-on-push-component-change-detection` para componentes `Eager` de ABP y eliminando usos residuales de `any` por `PagedAndSortedResultRequestDto`).
 
 ---
 
