@@ -42,37 +42,37 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 **Documentos rectores:** `docs/02_data_models_and_schemas.md` (§3.1), `docs/03_business_rules_and_workflows.md` (`BR-001`, `BR-002`, `BR-004`), `docs/04_api_contracts_and_integrations.md` (§2.1, §2.2, §3).
 
 ### Backlog Secuencial del Bloque 1
-- [ ] **B1-T01 — Ampliación del Dominio `Product` para Ficha Nutricional Completa (`RF-07`)**
+- [x] **B1-T01 — Ampliación del Dominio `Product` para Ficha Nutricional Completa (`RF-07`)**
   - **Acción:** Extender `ProductConsts` (`MaxExternalCategoriesLength = 256`, `MaxImageUrlLength = 512`, `MaxNutriScoreLength = 1`) y `Product.cs` con las propiedades opcionales `ExternalCategories`, `ImageUrl`, `NutriScore` (`A`..`E`) y `NovaGroup` (`1`..`4`), protegiendo sus invariantes en métodos `Set*` y `Update`.
   - **Criterio de cierre:** Pruebas unitarias en `ProductDomainTests.cs` cubriendo valores válidos, nulos y rechazos fuera de rango (`NutriScore = "Z"`, `NovaGroup = 5`).
 
-- [ ] **B1-T02 — Migración EF Core de `AppProducts` (`RF-07`, `RF-08`)**
+- [x] **B1-T02 — Migración EF Core de `AppProducts` (`RF-07`, `RF-08`)**
   - **Acción:** Configurar las nuevas columnas y restricciones en `SmartPantryDbContext.cs`, generar migración `AddProductNutritionalDetails` y verificar su aplicación limpia con `SmartPantry.DbMigrator`.
   - **Criterio de cierre:** Esquema actualizado en SQL Server manteniendo intacto el índice único `IX_AppProducts_Barcode`.
 
-- [ ] **B1-T03 — Persistencia Interna Idempotente desde Catálogo Externo (`RF-08`, `BR-004`)**
+- [x] **B1-T03 — Persistencia Interna Idempotente desde Catálogo Externo (`RF-08`, `BR-004`)**
   - **Acción:** Definir `SaveExternalProductDto` e implementar `ProductAppService.SaveFromExternalAsync` (`POST /api/app/product/save-from-external`): si el `Barcode` no existe en `AppProducts`, crea el `Product`; si ya existe, completa metadatos faltantes y retorna el `ProductDto` existente sin duplicar filas.
   - **Criterio de cierre:** Test de integración obligatorio en `EfCoreProductAppServiceTests.cs` verificando que guardar dos veces el mismo código de barras deja exactamente 1 registro en `AppProducts`.
 
-- [ ] **B1-T04 — Cliente HTTP Search-a-licious (`POST`) y Ampliación v3 (`RF-05`, `RF-06`, `RF-07`)**
+- [x] **B1-T04 — Cliente HTTP Search-a-licious (`POST`) y Ampliación v3 (`RF-05`, `RF-06`, `RF-07`)**
   - **Acción:** Agregar `SearchBaseUrl` (`https://search.openfoodfacts.org/`) en `OpenFoodFactsOptions` y `appsettings.json`. Ampliar `OpenFoodFactsProductCatalogClient.GetByBarcodeAsync` con `image_front_url`, `nutriscore_grade` y `nova_group` (convirtiendo `"unknown"`/`""` en `null`). Implementar `SearchByTextAsync` enviando `POST search` con paginación (`page`, `page_size`, `q`, `fields`) y manejo controlado de `429` y `5xx`/timeout.
   - **Criterio de cierre:** `ExternalProductDto` poblado sin inventar datos ausentes (`BR-002`).
 
-- [ ] **B1-T05 — Endpoint de Búsqueda Paginada y Enriquecimiento de Estado Interno (`RF-06`, `RF-08`)**
+- [x] **B1-T05 — Endpoint de Búsqueda Paginada y Enriquecimiento de Estado Interno (`RF-06`, `RF-08`)**
   - **Acción:** Exponer `GET /api/app/external-product-catalog/search` en `ExternalProductCatalogAppService`, resolviendo `internalProductId` si alguno de los códigos retornados ya se encuentra guardado en `AppProducts` y preparando el campo `DietaryEvaluationDto`.
   - **Criterio de cierre:** Suite en `ExternalProductCatalogAppServiceTests.cs` con mocks `NSubstitute` cubriendo resultados paginados, lista vacía, `RateLimitExceeded` y `ServiceUnavailable` sin depender de Internet.
 
-- [ ] **B1-T06 — Localización (`es`/`en`), Proxies y Ruteo `/catalog` en Angular (`RF-05`, `RF-06`)**
+- [x] **B1-T06 — Localización (`es`/`en`), Proxies y Ruteo `/catalog` en Angular (`RF-05`, `RF-06`)**
   - **Acción:** Incorporar claves `::Menu:Catalog` y `::Catalog:*` (incluyendo leyenda ética `BR-001` y textos `"No especificado"` `RF-09`) en `es.json` y `en.json`. Regenerar proxies `@proxy/external-product-catalog` y `@proxy/products`. Registrar ruta `/catalog` con `authGuard` y entrada en el menú lateral.
-  - **Criterio de cierre:** Navegación autenticada hacia `/catalog` y redirección a login sin sesión.
+  - **Criterio de cierre:** Navegación autenticada hacia `/catalog` y redirección a login sin sesión. *(Nota de integración: proxies ya sincronizados desde `06963dc` y validados mediante `ng build`; se incorporó el shell mínimo `CatalogComponent`, el acceso autenticado en portada, `CatalogLocalizationTests` y `app.routes.spec.ts`)*
 
-- [ ] **B1-T07 — Pantalla `CatalogComponent` y Modal de Detalle Nutricional (`RF-05` a `RF-09`)**
+- [x] **B1-T07 — Pantalla `CatalogComponent` y Modal de Detalle Nutricional (`RF-05` a `RF-09`)**
   - **Acción:** Construir `CatalogComponent` standalone con pestañas/modo dual (búsqueda por código de barras y búsqueda por texto paginada con `ngb-pagination`), los 4 estados visuales (`loading`, `error` con `retry()`, `empty`, `results`), componente `<app-medical-disclaimer>`, vista/modal de detalle mostrando imagen, marca, categorías, ingredientes, alérgenos, badges Nutri-Score/NOVA, textos explícitos ante datos ausentes (`RF-09`) y botón *"Guardar en catálogo interno"* (`saveFromExternal`).
-  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server.
+  - **Criterio de cierre:** Recorrido real verificado desde Angular hacia backend y SQL Server. *(Nota de integración: implementado con `MedicalDisclaimerComponent`, `ProductDetailModalComponent`, `<app-dietary-alert>`, `catalog.helpers.ts`, input condicional de nombre cuando `product.name` es `null` y claves bilingües validadas en `CatalogLocalizationTests`)*
 
-- [ ] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
+- [x] **B1-T08 — Pruebas Unitarias Frontend de `CatalogComponent` en Vitest**
   - **Acción:** Crear `catalog.component.spec.ts` simulando `ExternalProductCatalogService` y `ProductService` para validar búsqueda por código, búsqueda paginada, producto no encontrado (`NotFound`), error de cuota (`RateLimitExceeded`), datos incompletos (`null`) y guardado interno.
-  - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde.
+  - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde. *(Nota de integración: 15 pruebas nuevas en `catalog.component.spec.ts`, total Frontend `37/37` + `tsc --noEmit` + `ng build` en verde y Backend `149/149` en Release en verde)*
 
 ---
 
@@ -120,8 +120,8 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Acción:** Agregar `MaxPrivateNotesLength = 500` en `PantryConsts.cs` y la propiedad `PrivateNotes` con método `SetPrivateNotes(string? notes)` en `PantryItem.cs` (trim automático, blanco -> `null`, excepción `SmartPantry:PantryItem:NotesTooLong` si supera 500 caracteres).
   - **Criterio de cierre:** Pruebas unitarias en `PantryItemDomainTests.cs` validando normalización y límite de 500 caracteres.
 
-- [x] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
-  - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración `AddPantryItemPrivateNotesAndIndexes` y ejecutar `DbMigrator`.
+- [x] **B3-T02 — Migración EF Core de Notas Privadas, Fecha de Consumo e Índices de `AppPantryItems` (`RF-14`)**
+  - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`), `ConsumedDate` (`datetime2`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración consolidada `AddPantryItemNotesConsumedDateAndIndexes` y ejecutar `DbMigrator`.
   - **Criterio de cierre:** Migración aplicada limpia en SQL Server y tests EF Core SQLite.
 
 - [x] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
@@ -130,7 +130,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 
 - [x] **B3-T04 — Regeneración de Proxies `@proxy/pantry` y Claves de Localización (`RF-10`, `RF-13`, `RF-14`)**
   - **Acción:** Incorporar en `es.json` y `en.json` los textos para alta de ítem (`::Pantry:AddItem`, `::Pantry:SelectProduct`), estados de vencimiento (`::Pantry:Expired`, `::Pantry:ExpiringSoon`) y notas privadas (`::Pantry:PrivateNotes`, validaciones). Regenerar `@proxy/pantry`.
-  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales. *(Nota técnica: incorporadas 14 claves con paridad `es`/`en` incluyendo `SmartPantry:PantryItem:NotesTooLong`; `yarn build` y `yarn test --watch=false` 13/13 en verde; `yarn lint` presenta incompatibilidad preexistente en plantilla base `@angular-eslint@22` vs `eslint@8.57.1` no tocada por regla de Cero Colisión).*
+  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales. *(Nota técnica: claves con paridad `es`/`en` incluyendo códigos `SmartPantry:PantryItem:*` y reutilización de `Enum:ItemCategory.*`; `yarn lint` en verde sobre ESLint 9 Flat Config, `yarn build` y `yarn test --watch=false` en verde).*
 
 - [x] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
   - **Acción:** Incorporar botón primario *"Agregar producto"* en el encabezado de `PantryComponent` que abra modal reactivo permitiendo seleccionar un producto guardado (`ProductService.getList`) e ingresar cantidad, unidad, fecha de vencimiento y nota privada opcionales (`pantryService.create`), soportando además preselección por query param `?addProductId=<guid>` para conectar fluidamente desde `/catalog`.

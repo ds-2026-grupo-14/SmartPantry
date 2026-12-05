@@ -1,0 +1,21 @@
+@use './catalog-badges';
+
+.catalog-page {
+  display: block;
+  max-width: 100%;
+  overflow-x: hidden;
+
+  .catalog-card-image-box {
+    height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .catalog-card-image {
+    max-height: 140px;
+    max-width: 100%;
+    object-fit: contain;
+  }
+}

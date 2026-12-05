@@ -324,18 +324,41 @@ public class SmartPantryHttpApiHostModule : AbpModule
 
     private void ConfigureOpenFoodFacts(ServiceConfigurationContext context, IConfiguration configuration)
     {
-        context.Services.Configure<OpenFoodFactsOptions>(configuration.GetSection("OpenFoodFacts"));
+        context.Services
+            .AddOptions<OpenFoodFactsOptions>()
+            .Bind(configuration.GetSection("OpenFoodFacts"))
+            .Validate(
+                options => OpenFoodFactsOptions.IsValidAbsoluteHttpUri(options.BaseUrl),
+                "OpenFoodFacts:BaseUrl must be a valid absolute HTTP(S) URI.")
+            .Validate(
+                options => OpenFoodFactsOptions.IsValidAbsoluteHttpUri(options.SearchBaseUrl),
+                "OpenFoodFacts:SearchBaseUrl must be a valid absolute HTTP(S) URI.")
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.UserAgent),
+                "OpenFoodFacts:UserAgent must not be empty.")
+            .Validate(
+                options => options.TimeoutSeconds > 0,
+                "OpenFoodFacts:TimeoutSeconds must be greater than 0.")
+            .ValidateOnStart();
 
         context.Services.AddHttpClient<IExternalProductCatalogClient, OpenFoodFactsProductCatalogClient>((serviceProvider, client) =>
         {
-            var options = configuration.GetSection("OpenFoodFacts").Get<OpenFoodFactsOptions>();
-            
-            if (options != null)
+            var options = serviceProvider
+                .GetRequiredService<Microsoft.Extensions.Options.IOptions<OpenFoodFactsOptions>>()
+                .Value;
+            var baseUrl = options.BaseUrl.Trim();
+            if (!baseUrl.EndsWith('/'))
             {
-                client.BaseAddress = new Uri(options.BaseUrl);
-                client.DefaultRequestHeaders.Add("User-Agent", options.UserAgent);
-                client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                baseUrl += "/";
             }
+
+            client.BaseAddress = new Uri(baseUrl);
+            client.DefaultRequestHeaders.Accept.Clear();
+            client.DefaultRequestHeaders.Accept.Add(
+                new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+            client.DefaultRequestHeaders.UserAgent.Clear();
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent.Trim());
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
     }
 

@@ -1,15 +1,22 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace SmartPantry.Migrations
 {
     /// <inheritdoc />
-    public partial class AddPantryItemPrivateNotesAndIndexes : Migration
+    public partial class AddPantryItemNotesConsumedDateAndIndexes : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<DateTime>(
+                name: "ConsumedDate",
+                table: "AppPantryItems",
+                type: "datetime2",
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "PrivateNotes",
                 table: "AppPantryItems",
@@ -38,6 +45,10 @@ namespace SmartPantry.Migrations
 
             migrationBuilder.DropIndex(
                 name: "IX_AppPantryItems_UserId_CreationTime",
+                table: "AppPantryItems");
+
+            migrationBuilder.DropColumn(
+                name: "ConsumedDate",
                 table: "AppPantryItems");
 
             migrationBuilder.DropColumn(

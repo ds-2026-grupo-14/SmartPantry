@@ -1,0 +1,280 @@
+<abp-modal
+  [visible]="visible()"
+  (visibleChange)="onModalVisibleChange($event)"
+  [busy]="isSaving()"
+  [options]="modalOptions"
+  [suppressUnsavedChangesWarning]="true"
+>
+  <ng-template #abpHeader>
+    <div class="d-flex flex-column gap-1 pe-3">
+      <h3 class="h5 mb-0 text-break">
+        @if (hasText(product()?.name)) {
+          {{ product()?.name }}
+        } @else {
+          <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+        }
+      </h3>
+      @if (hasText(product()?.barcode)) {
+        <small class="text-muted font-monospace">
+          {{ '::Catalog:Barcode' | abpLocalization }}: {{ product()?.barcode }}
+        </small>
+      }
+    </div>
+  </ng-template>
+
+  <ng-template #abpBody>
+    @if (product(); as item) {
+      <div class="product-detail-modal d-flex flex-column gap-3">
+        <!-- Cabecera visual y ficha básica -->
+        <div class="row g-3 align-items-start">
+          <div class="col-12 col-md-4">
+            @if (showImage()) {
+              <div class="product-image-frame border rounded p-2 bg-white text-center">
+                <img
+                  [src]="item.imageUrl"
+                  [alt]="item.name || ('::Catalog:Title' | abpLocalization)"
+                  class="img-fluid product-detail-image"
+                  (error)="onImageError()"
+                />
+              </div>
+            } @else {
+              <div
+                class="no-image-placeholder border rounded p-4 text-center text-muted d-flex flex-column align-items-center justify-content-center gap-2"
+              >
+                <i class="fa-regular fa-image fa-2x" aria-hidden="true"></i>
+                <span class="small">{{ '::Catalog:NoImageAvailable' | abpLocalization }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="col-12 col-md-8">
+            <dl class="row mb-0 g-2 small">
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:Barcode' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-1 font-monospace text-break">
+                @if (hasText(item.barcode)) {
+                  {{ item.barcode }}
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:Brand' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-1 text-break">
+                @if (hasText(item.brand)) {
+                  {{ item.brand }}
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:Quantity' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-1 text-break">
+                @if (hasText(item.quantity)) {
+                  {{ item.quantity }}
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:ExternalCategories' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-1 text-break">
+                @if (hasText(item.category)) {
+                  {{ item.category }}
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:NutriScore' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-1">
+                @if (normalizedNutriScore(); as score) {
+                  <span class="badge" [class]="nutriScoreBadgeClass(score)">
+                    {{ score }}
+                  </span>
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+
+              <dt class="col-sm-5 text-muted">{{ '::Catalog:NovaGroup' | abpLocalization }}</dt>
+              <dd class="col-sm-7 mb-0">
+                @if (validNovaGroup(); as nova) {
+                  <span class="badge" [class]="novaGroupBadgeClass(nova)">
+                    {{ '::Catalog:NovaGroup' | abpLocalization }} {{ nova }}
+                  </span>
+                } @else {
+                  <span class="text-muted fst-italic">{{ '::Catalog:NotSpecified' | abpLocalization }}</span>
+                }
+              </dd>
+            </dl>
+          </div>
+        </div>
+
+        <!-- Evaluación alimentaria compartida (Bloque 2 / RF-12) -->
+        @if (dietaryStatus() !== DietaryVerificationStatus.NotConfigured) {
+          <app-dietary-alert
+            [status]="dietaryStatus()"
+            [matchedTerms]="item.dietaryEvaluation?.matchedTerms ?? []"
+            [informationalMessage]="item.dietaryEvaluation?.informationalMessage"
+          />
+        } @else {
+          <div class="alert alert-light border text-muted mb-0" role="status">
+            <div class="fw-semibold small">
+              {{ '::Catalog:DietaryStatus:NotConfigured' | abpLocalization }}
+            </div>
+          </div>
+        }
+
+        <!-- Composición: Ingredientes y Alérgenos -->
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <div class="border rounded p-3 h-100 bg-light-subtle">
+              <h4 class="h6 fw-semibold mb-2">{{ '::Catalog:Ingredients' | abpLocalization }}</h4>
+              @if (hasText(item.ingredients)) {
+                <p class="mb-0 small text-break">{{ item.ingredients }}</p>
+              } @else {
+                <p class="mb-0 small text-muted fst-italic">
+                  {{ '::Catalog:NotSpecified' | abpLocalization }}
+                </p>
+              }
+            </div>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <div class="border rounded p-3 h-100 bg-light-subtle">
+              <h4 class="h6 fw-semibold mb-2">{{ '::Catalog:Allergens' | abpLocalization }}</h4>
+              @if (hasText(item.allergens)) {
+                <p class="mb-0 small text-break">{{ item.allergens }}</p>
+              } @else {
+                <p class="mb-0 small text-muted fst-italic">
+                  {{ '::Catalog:NotSpecified' | abpLocalization }}
+                </p>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Aviso ético obligatorio (BR-001) -->
+        <app-medical-disclaimer [compact]="true" />
+
+        <!-- Sección de guardado interno (RF-08) -->
+        <div class="border-top pt-3">
+          @if (saveSuccessMessage(); as successKey) {
+            <div class="alert alert-success mb-2" role="status">
+              <i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>{{ successKey | abpLocalization }}
+            </div>
+          }
+
+          @if (saveError(); as errorKey) {
+            <div class="alert alert-danger mb-2" role="alert">
+              <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>{{ errorKey | abpLocalization }}
+            </div>
+          }
+
+          @if (isAlreadySaved()) {
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge text-bg-success px-3 py-2">
+                <i class="fa-solid fa-check me-1" aria-hidden="true"></i>{{ '::Catalog:AlreadySaved' | abpLocalization }}
+              </span>
+            </div>
+          } @else if (canSaveProduct()) {
+            <form [formGroup]="saveForm" (ngSubmit)="submitSave()" novalidate>
+              @if (requiresManualName()) {
+                <div class="mb-3">
+                  <label for="catalog-save-name" class="form-label fw-semibold">
+                    {{ '::Catalog:ProductName' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <input
+                    id="catalog-save-name"
+                    type="text"
+                    class="form-control"
+                    formControlName="name"
+                    [placeholder]="'::Catalog:ProductNamePlaceholder' | abpLocalization"
+                    [class.is-invalid]="
+                      saveForm.controls.name.invalid &&
+                      (saveForm.controls.name.touched || saveForm.controls.name.dirty)
+                    "
+                  />
+                  @if (
+                    saveForm.controls.name.hasError('required') &&
+                    (saveForm.controls.name.touched || saveForm.controls.name.dirty)
+                  ) {
+                    <div class="invalid-feedback d-block">
+                      {{ '::Catalog:Validation:ProductNameRequired' | abpLocalization }}
+                    </div>
+                  } @else if (
+                    saveForm.controls.name.hasError('maxlength') &&
+                    (saveForm.controls.name.touched || saveForm.controls.name.dirty)
+                  ) {
+                    <div class="invalid-feedback d-block">
+                      {{ '::Catalog:Validation:ProductNameMaxLength' | abpLocalization }}
+                    </div>
+                  }
+                </div>
+              }
+
+              <div>
+                <label for="catalog-save-category" class="form-label fw-semibold">
+                  {{ '::Catalog:SelectCategory' | abpLocalization }} <span class="text-danger">*</span>
+                </label>
+                <select
+                  id="catalog-save-category"
+                  class="form-select"
+                  formControlName="category"
+                  [class.is-invalid]="
+                    saveForm.controls.category.invalid &&
+                    (saveForm.controls.category.touched || saveForm.controls.category.dirty)
+                  "
+                >
+                  <option [ngValue]="null" disabled>
+                    {{ '::Catalog:SelectCategory' | abpLocalization }}
+                  </option>
+                  @for (option of categoryOptions; track option.value) {
+                    <option [ngValue]="option.value">
+                      {{ option.labelKey | abpLocalization }}
+                    </option>
+                  }
+                </select>
+                @if (
+                  saveForm.controls.category.hasError('required') &&
+                  (saveForm.controls.category.touched || saveForm.controls.category.dirty)
+                ) {
+                  <div class="invalid-feedback d-block">
+                    {{ '::Catalog:Validation:CategoryRequired' | abpLocalization }}
+                  </div>
+                }
+              </div>
+            </form>
+          }
+        </div>
+      </div>
+    }
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      abpClose
+      [disabled]="isSaving()"
+    >
+      {{ '::Catalog:Close' | abpLocalization }}
+    </button>
+
+    @if (canSaveProduct()) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="submitSave()"
+        [disabled]="saveForm.invalid || isSaving()"
+      >
+        @if (isSaving()) {
+          <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+        } @else {
+          <i class="fa-solid fa-bookmark me-1" aria-hidden="true"></i>
+        }
+        {{ '::Catalog:SaveToCatalog' | abpLocalization }}
+      </button>
+    }
+  </ng-template>
+</abp-modal>
