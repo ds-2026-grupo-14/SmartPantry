@@ -3,10 +3,12 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Shouldly;
+using SmartPantry.Preferences;
 using SmartPantry.Products;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Identity;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Validation;
@@ -21,6 +23,8 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
     private readonly IRepository<Product, Guid> _productRepository;
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
     private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
+    private readonly IRepository<UserDietaryPreference, Guid> _preferenceRepository;
+    private readonly IRepository<IdentityUser, Guid> _identityUserRepository;
     private readonly PantryExpirationManager _expirationManager;
     private readonly ICurrentPrincipalAccessor _currentPrincipalAccessor;
 
@@ -30,6 +34,8 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         _productRepository = GetRequiredService<IRepository<Product, Guid>>();
         _pantryItemRepository = GetRequiredService<IRepository<PantryItem, Guid>>();
         _warningRepository = GetRequiredService<IRepository<PantryItemWarning, Guid>>();
+        _preferenceRepository = GetRequiredService<IRepository<UserDietaryPreference, Guid>>();
+        _identityUserRepository = GetRequiredService<IRepository<IdentityUser, Guid>>();
         _expirationManager = GetRequiredService<PantryExpirationManager>();
         _currentPrincipalAccessor = GetRequiredService<ICurrentPrincipalAccessor>();
     }
@@ -305,28 +311,47 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
     }
 
     [Fact]
-    public async Task Should_Reject_Invalid_Or_Missing_ConsumedDate_On_Consume()
+    public async Task Should_Fallback_To_Argentina_Today_When_ConsumedDate_Is_Omitted_And_Reject_Out_Of_Range_Year()
     {
         var product = await GetOrCreateSampleProductAsync();
-        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        var today = _expirationManager.GetArgentinaLocalDate();
+
+        var itemWithNullDto = await _pantryAppService.CreateAsync(new CreatePantryItemDto
         {
             ProductId = product.Id,
             Quantity = 1m
         });
 
+        var consumedNullBody = await _pantryAppService.ConsumeAsync(itemWithNullDto.Id);
+        consumedNullBody.State.ShouldBe(PantryItemState.Consumed);
+        consumedNullBody.ConsumedDate.ShouldBe(today);
+
+        var itemWithEmptyDto = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m
+        });
+
+        var consumedEmptyDto = await _pantryAppService.ConsumeAsync(itemWithEmptyDto.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = null
+        });
+        consumedEmptyDto.State.ShouldBe(PantryItemState.Consumed);
+        consumedEmptyDto.ConsumedDate.ShouldBe(today);
+
         await Should.ThrowAsync<AbpValidationException>(async () =>
         {
-            await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+            await _pantryAppService.ConsumeAsync(itemWithEmptyDto.Id, new ConsumePantryItemDto
             {
-                ConsumedDate = null
+                ConsumedDate = new DateTime(1800, 1, 1)
             });
         });
 
         await Should.ThrowAsync<AbpValidationException>(async () =>
         {
-            await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+            await _pantryAppService.ConsumeAsync(itemWithEmptyDto.Id, new ConsumePantryItemDto
             {
-                ConsumedDate = new DateTime(1800, 1, 1)
+                ConsumedDate = new DateTime(2101, 1, 1)
             });
         });
     }
@@ -537,7 +562,7 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
     }
 
     [Fact]
-    public async Task Should_Deactivate_Only_Expiration_Warning_And_Reset_Flags_On_Consume()
+    public async Task Should_Deactivate_Expiration_And_Dietary_Warnings_And_Reset_Flags_On_Consume()
     {
         var today = _expirationManager.GetArgentinaLocalDate();
         var dairyProduct = await CreateProductAsync(ItemCategory.Dairy, "Queso");
@@ -555,7 +580,7 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
             await _warningRepository.InsertAsync(new PantryItemWarning(
                 Guid.NewGuid(),
                 created.Id,
-                "DietaryPreference",
+                PreferenceConsts.DietaryPreferenceWarningType,
                 "Coincidencia detectada: leche",
                 isActive: true), autoSave: true);
         });
@@ -563,7 +588,7 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         var beforeConsume = await _pantryAppService.GetAsync(created.Id);
         beforeConsume.ActiveWarnings.Count.ShouldBe(2);
         beforeConsume.ActiveWarnings[0].WarningType.ShouldBe(PantryWarningConsts.ExpirationWarningType);
-        beforeConsume.ActiveWarnings[1].WarningType.ShouldBe("DietaryPreference");
+        beforeConsume.ActiveWarnings[1].WarningType.ShouldBe(PreferenceConsts.DietaryPreferenceWarningType);
         beforeConsume.ActiveWarnings[0].CreationTime.ShouldBeLessThanOrEqualTo(beforeConsume.ActiveWarnings[1].CreationTime);
 
         var consumedDate = today;
@@ -576,13 +601,12 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         consumed.ConsumedDate.ShouldBe(consumedDate.Date);
         consumed.IsExpired.ShouldBeFalse();
         consumed.IsExpiringSoon.ShouldBeFalse();
-        consumed.ActiveWarnings.Count.ShouldBe(1);
-        consumed.ActiveWarnings[0].WarningType.ShouldBe("DietaryPreference");
+        consumed.ActiveWarnings.ShouldBeEmpty();
 
         var warningsInDb = await WithUnitOfWorkAsync(async () =>
             await _warningRepository.GetListAsync(w => w.PantryItemId == created.Id));
         warningsInDb.Single(w => w.WarningType == PantryWarningConsts.ExpirationWarningType).IsActive.ShouldBeFalse();
-        warningsInDb.Single(w => w.WarningType == "DietaryPreference").IsActive.ShouldBeTrue();
+        warningsInDb.Single(w => w.WarningType == PreferenceConsts.DietaryPreferenceWarningType).IsActive.ShouldBeFalse();
     }
 
     [Fact]
@@ -859,6 +883,131 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
 
             combinedAll.TotalCount.ShouldBe(1);
             combinedAll.Items.Single().ProductName.ShouldBe("Queso Sin Fecha");
+        }
+    }
+
+    [Fact]
+    public async Task Should_Apply_Whitelist_Sorting_And_Fallback_To_Default_On_Invalid_Sorting()
+    {
+        var userId = Guid.NewGuid();
+        var today = _expirationManager.GetArgentinaLocalDate();
+        var prodA = await CreateProductAsync(ItemCategory.DryGoods, "Arroz Blanco");
+        var prodZ = await CreateProductAsync(ItemCategory.DryGoods, "Zanahoria Fresca");
+
+        using (ChangeCurrentUser(userId, "sort_whitelist_user"))
+        {
+            var first = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = prodA.Id,
+                ExpirationDate = today.AddDays(10)
+            });
+            await Task.Delay(20);
+            var second = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = prodZ.Id,
+                ExpirationDate = null
+            });
+
+            var byProductDesc = await _pantryAppService.GetListAsync(new GetPantryListInput
+            {
+                Sorting = "productName desc",
+                MaxResultCount = 50
+            });
+            byProductDesc.Items.Select(x => x.Id).ShouldBe(new[] { second.Id, first.Id });
+
+            var byCreationDesc = await _pantryAppService.GetListAsync(new GetPantryListInput
+            {
+                Sorting = "CreationTime desc",
+                MaxResultCount = 50
+            });
+            byCreationDesc.Items.Select(x => x.Id).ShouldBe(new[] { second.Id, first.Id });
+
+            var invalidSort = await _pantryAppService.GetListAsync(new GetPantryListInput
+            {
+                Sorting = "columnaInexistente asc",
+                MaxResultCount = 50
+            });
+            // Por defecto: ExpirationDate == null primero en Active
+            invalidSort.Items.Select(x => x.Id).ShouldBe(new[] { second.Id, first.Id });
+
+            var maliciousSort = await _pantryAppService.GetListAsync(new GetPantryListInput
+            {
+                Sorting = "CreationTime desc; DROP TABLE AppPantryItems",
+                MaxResultCount = 50
+            });
+            maliciousSort.Items.Select(x => x.Id).ShouldBe(new[] { second.Id, first.Id });
+        }
+    }
+
+    [Fact]
+    public async Task Should_Sync_Dietary_Warning_On_Create_And_Deactivate_On_Consume()
+    {
+        var user = await WithUnitOfWorkAsync(async () =>
+            await _identityUserRepository.InsertAsync(
+                new IdentityUser(Guid.NewGuid(), $"dietary_sync_{Guid.NewGuid():N}"[..18], "dietary_sync@test.local"),
+                autoSave: true));
+        var userId = user.Id;
+        var glutenProduct = await WithUnitOfWorkAsync(async () => await _productRepository.InsertAsync(new Product(
+            Guid.NewGuid(),
+            $"779{Guid.NewGuid():N}"[..13],
+            "Galletitas de Trigo",
+            ItemCategory.Snacks,
+            brand: "Marca Test",
+            ingredients: "Harina de trigo, azúcar",
+            allergens: "en:gluten"
+        ), autoSave: true));
+
+        var incompleteProduct = await WithUnitOfWorkAsync(async () => await _productRepository.InsertAsync(new Product(
+            Guid.NewGuid(),
+            $"779{Guid.NewGuid():N}"[..13],
+            "Producto Artesanal Sin Datos",
+            ItemCategory.Other,
+            brand: "Artesanal",
+            ingredients: null,
+            allergens: null
+        ), autoSave: true));
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            await _preferenceRepository.InsertAsync(new UserDietaryPreference(
+                Guid.NewGuid(),
+                userId,
+                new[] { "gluten" },
+                showAlertsOnScreen: true), autoSave: true);
+        });
+
+        using (ChangeCurrentUser(userId, "dietary_sync_user"))
+        {
+            var warnedItem = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = glutenProduct.Id,
+                Quantity = 1m
+            });
+
+            warnedItem.ActiveWarnings.Count.ShouldBe(1);
+            warnedItem.ActiveWarnings[0].WarningType.ShouldBe(PreferenceConsts.DietaryPreferenceWarningType);
+            warnedItem.ActiveWarnings[0].Message.ShouldContain("gluten");
+
+            var unverifiableItem = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = incompleteProduct.Id,
+                Quantity = 1m
+            });
+
+            unverifiableItem.ActiveWarnings.Count.ShouldBe(1);
+            unverifiableItem.ActiveWarnings[0].WarningType.ShouldBe(PreferenceConsts.DietaryPreferenceWarningType);
+            unverifiableItem.ActiveWarnings[0].Message.ShouldBe(DietaryWarningManager.UnverifiableWarningMessage);
+
+            var consumed = await _pantryAppService.ConsumeAsync(warnedItem.Id);
+            consumed.State.ShouldBe(PantryItemState.Consumed);
+            consumed.ActiveWarnings.ShouldBeEmpty();
+
+            var warningInDb = await WithUnitOfWorkAsync(async () =>
+                await _warningRepository.FindAsync(w =>
+                    w.PantryItemId == warnedItem.Id &&
+                    w.WarningType == PreferenceConsts.DietaryPreferenceWarningType));
+            warningInDb.ShouldNotBeNull();
+            warningInDb.IsActive.ShouldBeFalse();
         }
     }
 }

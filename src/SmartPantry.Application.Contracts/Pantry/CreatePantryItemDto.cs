@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Localization;
+using SmartPantry.Localization;
 
 namespace SmartPantry.Pantry;
 
@@ -22,14 +24,23 @@ public class CreatePantryItemDto : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        var localizer = validationContext.GetService(typeof(IStringLocalizer<SmartPantryResource>))
+            as IStringLocalizer<SmartPantryResource>;
+
         if (ProductId == Guid.Empty)
         {
-            yield return new ValidationResult("El ProductId es obligatorio.", new[] { nameof(ProductId) });
+            var message = localizer?["Pantry:Validation:ProductRequired"].Value
+                ?? "You must select a product.";
+            yield return new ValidationResult(message, new[] { nameof(ProductId) });
         }
 
-        if (ExpirationDate.HasValue && (ExpirationDate.Value.Year < PantryConsts.MinCalendarYear || ExpirationDate.Value.Year > PantryConsts.MaxCalendarYear))
+        if (ExpirationDate.HasValue &&
+            (ExpirationDate.Value.Year < PantryConsts.MinCalendarYear ||
+             ExpirationDate.Value.Year > PantryConsts.MaxCalendarYear))
         {
-            yield return new ValidationResult("La fecha de vencimiento debe ser una fecha válida del calendario.", new[] { nameof(ExpirationDate) });
+            var message = localizer?["Pantry:Validation:InvalidExpirationDate"].Value
+                ?? "Enter a valid calendar date.";
+            yield return new ValidationResult(message, new[] { nameof(ExpirationDate) });
         }
     }
 }

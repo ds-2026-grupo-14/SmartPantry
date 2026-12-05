@@ -43,7 +43,7 @@ public class PantryItem : AuditedAggregateRoot<Guid>
             throw new BusinessException("SmartPantry:PantryItem:InvalidProductId", "El ProductId no puede ser vacío.");
         }
 
-        ExpirationDate = expirationDate;
+        SetExpirationDate(expirationDate);
         State = state;
         SetQuantity(quantity);
         SetUnit(unit);
@@ -57,7 +57,18 @@ public class PantryItem : AuditedAggregateRoot<Guid>
 
     public void SetExpirationDate(DateTime? expirationDate)
     {
-        ExpirationDate = expirationDate;
+        if (expirationDate.HasValue)
+        {
+            ValidateCalendarYear(
+                expirationDate.Value,
+                "SmartPantry:PantryItem:InvalidExpirationDate",
+                "La fecha de vencimiento debe ser una fecha válida del calendario.");
+            ExpirationDate = expirationDate.Value.Date;
+        }
+        else
+        {
+            ExpirationDate = null;
+        }
     }
 
     public void SetQuantity(decimal? quantity)
@@ -117,11 +128,17 @@ public class PantryItem : AuditedAggregateRoot<Guid>
 
     private static void ValidateConsumedDate(DateTime consumedDate)
     {
-        if (consumedDate.Year < PantryConsts.MinCalendarYear || consumedDate.Year > PantryConsts.MaxCalendarYear)
+        ValidateCalendarYear(
+            consumedDate,
+            "SmartPantry:PantryItem:InvalidConsumedDate",
+            "La fecha de consumo debe ser una fecha válida del calendario.");
+    }
+
+    private static void ValidateCalendarYear(DateTime date, string errorCode, string errorMessage)
+    {
+        if (date.Year < PantryConsts.MinCalendarYear || date.Year > PantryConsts.MaxCalendarYear)
         {
-            throw new BusinessException(
-                "SmartPantry:PantryItem:InvalidConsumedDate",
-                "La fecha de consumo debe ser una fecha válida del calendario.");
+            throw new BusinessException(errorCode, errorMessage);
         }
     }
 }

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Dynamic.Core;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using SmartPantry.Preferences;
 using SmartPantry.Products;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
@@ -18,18 +18,24 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
     private readonly IRepository<PantryItem, Guid> _pantryItemRepository;
     private readonly IRepository<Product, Guid> _productRepository;
     private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
+    private readonly IRepository<UserDietaryPreference, Guid> _preferenceRepository;
     private readonly PantryExpirationManager _expirationManager;
+    private readonly DietaryWarningManager _dietaryWarningManager;
 
     public PantryAppService(
         IRepository<PantryItem, Guid> pantryItemRepository,
         IRepository<Product, Guid> productRepository,
         IRepository<PantryItemWarning, Guid> warningRepository,
-        PantryExpirationManager expirationManager)
+        IRepository<UserDietaryPreference, Guid> preferenceRepository,
+        PantryExpirationManager expirationManager,
+        DietaryWarningManager dietaryWarningManager)
     {
         _pantryItemRepository = pantryItemRepository;
         _productRepository = productRepository;
         _warningRepository = warningRepository;
+        _preferenceRepository = preferenceRepository;
         _expirationManager = expirationManager;
+        _dietaryWarningManager = dietaryWarningManager;
     }
 
     public async Task<PantryItemDto> GetAsync(Guid id)
@@ -50,7 +56,7 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             from item in pantryQueryable
             join product in productQueryable on item.ProductId equals product.Id
             where item.UserId == currentUserId
-            select new { Item = item, Product = product };
+            select new PantryItemProductRow { Item = item, Product = product };
 
         if (input.Category.HasValue)
         {
@@ -85,52 +91,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             return new PagedResultDto<PantryItemDto>(0, new List<PantryItemDto>());
         }
 
-        List<(PantryItem Item, Product? Product)> pagedRows;
-        if (input.Sorting.IsNullOrWhiteSpace())
-        {
-            var orderedQuery = query
-                .OrderBy(x =>
-                    x.Item.State == PantryItemState.Active ? 0 :
-                    x.Item.State == PantryItemState.Consumed ? 1 : 2)
-                .ThenBy(x =>
-                    x.Item.State == PantryItemState.Active
-                        ? (x.Item.ExpirationDate == null ? 0 : 1)
-                        : x.Item.State == PantryItemState.Consumed
-                            ? (x.Item.ConsumedDate == null ? 0 : 1)
-                            : 0)
-                .ThenBy(x => x.Item.State == PantryItemState.Active ? x.Item.ExpirationDate : null)
-                .ThenByDescending(x => x.Item.State == PantryItemState.Consumed ? x.Item.ConsumedDate : null)
-                .ThenBy(x => x.Product.Name)
-                .Skip(input.SkipCount)
-                .Take(input.MaxResultCount);
+        var orderedQuery = ApplySorting(query, input.Sorting)
+            .Skip(input.SkipCount)
+            .Take(input.MaxResultCount);
 
-            var rows = await AsyncExecuter.ToListAsync(orderedQuery);
-            pagedRows = rows.Select(r => (r.Item, (Product?)r.Product)).ToList();
-        }
-        else
-        {
-            var items = await AsyncExecuter.ToListAsync(
-                query.Select(x => x.Item)
-                    .OrderBy(input.Sorting)
-                    .Skip(input.SkipCount)
-                    .Take(input.MaxResultCount));
-
-            if (items.Count == 0)
-            {
-                return new PagedResultDto<PantryItemDto>(totalCount, new List<PantryItemDto>());
-            }
-
-            var productIds = items.Select(x => x.ProductId).Distinct().ToList();
-            var products = await _productRepository.GetListAsync(x => productIds.Contains(x.Id));
-            var productDict = products.ToDictionary(p => p.Id);
-
-            pagedRows = items.Select(item =>
-            {
-                productDict.TryGetValue(item.ProductId, out var product);
-                return (item, product);
-            }).ToList();
-        }
-
+        var pagedRows = await AsyncExecuter.ToListAsync(orderedQuery);
         if (pagedRows.Count == 0)
         {
             return new PagedResultDto<PantryItemDto>(totalCount, new List<PantryItemDto>());
@@ -178,6 +143,10 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         await _pantryItemRepository.InsertAsync(item, autoSave: true);
         await _expirationManager.SyncItemExpirationWarningAsync(item, product.Category, autoSave: true);
 
+        var preference = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
+        await _dietaryWarningManager.SyncItemDietaryWarningAsync(item, product, preference);
+        await SaveCurrentUnitOfWorkChangesAsync();
+
         return await MapToDtoAsync(item, product);
     }
 
@@ -201,10 +170,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
         return await MapToDtoAsync(item, product);
     }
 
-    public async Task<PantryItemDto> ConsumeAsync(Guid id, ConsumePantryItemDto input)
+    public async Task<PantryItemDto> ConsumeAsync(Guid id, ConsumePantryItemDto? input = null)
     {
         var item = await GetOwnedItemAsync(id);
-        item.Consume(input.ConsumedDate?.Date);
+        var effectiveConsumedDate = (input?.ConsumedDate ?? _expirationManager.GetArgentinaLocalDate()).Date;
+        item.Consume(effectiveConsumedDate);
 
         await _pantryItemRepository.UpdateAsync(item, autoSave: true);
 
@@ -214,6 +184,24 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             product?.Category ?? ItemCategory.Undefined,
             autoSave: true);
 
+        if (product is not null)
+        {
+            var preference = await _preferenceRepository.FindAsync(x => x.UserId == item.UserId);
+            await _dietaryWarningManager.SyncItemDietaryWarningAsync(item, product, preference);
+        }
+        else
+        {
+            var existingDietaryWarning = await _warningRepository.FindAsync(
+                w => w.PantryItemId == item.Id && w.WarningType == PreferenceConsts.DietaryPreferenceWarningType);
+            if (existingDietaryWarning is { IsActive: true })
+            {
+                existingDietaryWarning.Deactivate();
+                await _warningRepository.UpdateAsync(existingDietaryWarning, autoSave: true);
+            }
+        }
+
+        await SaveCurrentUnitOfWorkChangesAsync();
+
         return await MapToDtoAsync(item, product);
     }
 
@@ -221,6 +209,69 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
     {
         var item = await GetOwnedItemAsync(id);
         await _pantryItemRepository.DeleteAsync(item, autoSave: true);
+    }
+
+    private async Task SaveCurrentUnitOfWorkChangesAsync()
+    {
+        if (CurrentUnitOfWork is not null)
+        {
+            await CurrentUnitOfWork.SaveChangesAsync();
+        }
+    }
+
+    private static IOrderedQueryable<PantryItemProductRow> ApplySorting(
+        IQueryable<PantryItemProductRow> query,
+        string? sorting)
+    {
+        if (!string.IsNullOrWhiteSpace(sorting))
+        {
+            var parts = sorting.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length is 1 or 2)
+            {
+                var direction = parts.Length == 2 ? parts[1].ToLowerInvariant() : "asc";
+                if (direction is "asc" or "desc")
+                {
+                    var isDesc = direction == "desc";
+                    var column = parts[0].ToLowerInvariant();
+                    IOrderedQueryable<PantryItemProductRow>? ordered = column switch
+                    {
+                        "creationtime" => isDesc ? query.OrderByDescending(x => x.Item.CreationTime) : query.OrderBy(x => x.Item.CreationTime),
+                        "expirationdate" => isDesc ? query.OrderByDescending(x => x.Item.ExpirationDate) : query.OrderBy(x => x.Item.ExpirationDate),
+                        "consumeddate" => isDesc ? query.OrderByDescending(x => x.Item.ConsumedDate) : query.OrderBy(x => x.Item.ConsumedDate),
+                        "quantity" => isDesc ? query.OrderByDescending(x => x.Item.Quantity) : query.OrderBy(x => x.Item.Quantity),
+                        "unit" => isDesc ? query.OrderByDescending(x => x.Item.Unit) : query.OrderBy(x => x.Item.Unit),
+                        "state" => isDesc ? query.OrderByDescending(x => x.Item.State) : query.OrderBy(x => x.Item.State),
+                        "productname" => isDesc ? query.OrderByDescending(x => x.Product.Name) : query.OrderBy(x => x.Product.Name),
+                        _ => null
+                    };
+
+                    if (ordered is not null)
+                    {
+                        return ordered.ThenBy(x => x.Product.Name).ThenBy(x => x.Item.Id);
+                    }
+                }
+            }
+        }
+
+        return ApplyDefaultSorting(query);
+    }
+
+    private static IOrderedQueryable<PantryItemProductRow> ApplyDefaultSorting(
+        IQueryable<PantryItemProductRow> query)
+    {
+        return query
+            .OrderBy(x =>
+                x.Item.State == PantryItemState.Active ? 0 :
+                x.Item.State == PantryItemState.Consumed ? 1 : 2)
+            .ThenBy(x =>
+                x.Item.State == PantryItemState.Active
+                    ? (x.Item.ExpirationDate == null ? 0 : 1)
+                    : x.Item.State == PantryItemState.Consumed
+                        ? (x.Item.ConsumedDate == null ? 0 : 1)
+                        : 0)
+            .ThenBy(x => x.Item.State == PantryItemState.Active ? x.Item.ExpirationDate : null)
+            .ThenByDescending(x => x.Item.State == PantryItemState.Consumed ? x.Item.ConsumedDate : null)
+            .ThenBy(x => x.Product.Name);
     }
 
     private async Task<PantryItem> GetOwnedItemAsync(Guid id)
@@ -290,5 +341,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             LastModificationTime = item.LastModificationTime,
             LastModifierId = item.LastModifierId
         };
+    }
+
+    private sealed class PantryItemProductRow
+    {
+        public PantryItem Item { get; init; } = null!;
+        public Product Product { get; init; } = null!;
     }
 }

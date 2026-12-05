@@ -156,6 +156,37 @@ public class PantryItemDomainTests
         ex.Code.ShouldBe("SmartPantry:PantryItem:InvalidConsumedDate");
     }
 
+    [Theory]
+    [InlineData(1899)]
+    [InlineData(2101)]
+    public void Should_Reject_Out_Of_Range_ExpirationDate(int invalidYear)
+    {
+        var invalidDate = new DateTime(invalidYear, 6, 15);
+
+        var ctorEx = Should.Throw<BusinessException>(() =>
+            new PantryItem(Guid.NewGuid(), _userId, _productId, expirationDate: invalidDate));
+        ctorEx.Code.ShouldBe("SmartPantry:PantryItem:InvalidExpirationDate");
+
+        var item = new PantryItem(Guid.NewGuid(), _userId, _productId);
+        var setterEx = Should.Throw<BusinessException>(() => item.SetExpirationDate(invalidDate));
+        setterEx.Code.ShouldBe("SmartPantry:PantryItem:InvalidExpirationDate");
+    }
+
+    [Fact]
+    public void Should_Truncate_ExpirationDate_Time_To_Date()
+    {
+        var ctorDateWithTime = new DateTime(2026, 12, 20, 18, 45, 30);
+        var item = new PantryItem(Guid.NewGuid(), _userId, _productId, expirationDate: ctorDateWithTime);
+        item.ExpirationDate.ShouldBe(new DateTime(2026, 12, 20));
+
+        var updatedDateWithTime = new DateTime(2027, 1, 15, 9, 15, 0);
+        item.SetExpirationDate(updatedDateWithTime);
+        item.ExpirationDate.ShouldBe(new DateTime(2027, 1, 15));
+
+        item.SetExpirationDate(null);
+        item.ExpirationDate.ShouldBeNull();
+    }
+
     [Fact]
     public void Should_Set_And_Trim_Valid_PrivateNotes()
     {
