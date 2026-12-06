@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Shouldly;
 using SmartPantry.Preferences;
 using SmartPantry.Products;
+using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
@@ -1008,6 +1009,192 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
                     w.WarningType == PreferenceConsts.DietaryPreferenceWarningType));
             warningInDb.ShouldNotBeNull();
             warningInDb.IsActive.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task Should_TieBreak_Default_Sorting_By_Id_When_Product_And_ExpirationDate_Match()
+    {
+        var userId = Guid.NewGuid();
+        var today = _expirationManager.GetArgentinaLocalDate();
+        var product = await CreateProductAsync(ItemCategory.Dairy, "Leche Desempate");
+
+        var noDateHighId = Guid.Parse("99999999-9999-4999-8999-999999999999");
+        var noDateLowId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+        var datedHighId = Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+        var datedLowId = Guid.Parse("22222222-2222-4222-8222-222222222222");
+        var sharedExpiration = today.AddDays(5);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            await _pantryItemRepository.InsertAsync(
+                new PantryItem(noDateHighId, userId, product.Id, expirationDate: null),
+                autoSave: true);
+            await _pantryItemRepository.InsertAsync(
+                new PantryItem(noDateLowId, userId, product.Id, expirationDate: null),
+                autoSave: true);
+            await _pantryItemRepository.InsertAsync(
+                new PantryItem(datedHighId, userId, product.Id, expirationDate: sharedExpiration),
+                autoSave: true);
+            await _pantryItemRepository.InsertAsync(
+                new PantryItem(datedLowId, userId, product.Id, expirationDate: sharedExpiration),
+                autoSave: true);
+        });
+
+        using (ChangeCurrentUser(userId, "tiebreak_user"))
+        {
+            var fullList = await _pantryAppService.GetListAsync(new GetPantryListInput
+            {
+                SkipCount = 0,
+                MaxResultCount = 50
+            });
+
+            var expectedOrder = new[] { noDateLowId, noDateHighId, datedLowId, datedHighId };
+            fullList.TotalCount.ShouldBe(4);
+            fullList.Items.Select(x => x.Id).ShouldBe(expectedOrder);
+
+            for (var pageIndex = 0; pageIndex < expectedOrder.Length; pageIndex++)
+            {
+                var singlePage = await _pantryAppService.GetListAsync(new GetPantryListInput
+                {
+                    SkipCount = pageIndex,
+                    MaxResultCount = 1
+                });
+
+                singlePage.TotalCount.ShouldBe(4);
+                singlePage.Items.Count.ShouldBe(1);
+                singlePage.Items[0].Id.ShouldBe(expectedOrder[pageIndex]);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Should_Keep_Original_ConsumedDate_When_ConsumeAsync_Called_Repeatedly()
+    {
+        var product = await GetOrCreateSampleProductAsync();
+        var created = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+        {
+            ProductId = product.Id,
+            Quantity = 1m,
+            Unit = "unidades"
+        });
+
+        var originalConsumedDate = new DateTime(2026, 11, 20);
+        var firstConsume = await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = originalConsumedDate
+        });
+
+        firstConsume.State.ShouldBe(PantryItemState.Consumed);
+        firstConsume.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+
+        var secondConsumeOtherDate = await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = new DateTime(2026, 12, 5)
+        });
+        secondConsumeOtherDate.State.ShouldBe(PantryItemState.Consumed);
+        secondConsumeOtherDate.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+
+        var thirdConsumeWithoutBody = await _pantryAppService.ConsumeAsync(created.Id);
+        thirdConsumeWithoutBody.State.ShouldBe(PantryItemState.Consumed);
+        thirdConsumeWithoutBody.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+
+        var fourthConsumeWithNullDate = await _pantryAppService.ConsumeAsync(created.Id, new ConsumePantryItemDto
+        {
+            ConsumedDate = null
+        });
+        fourthConsumeWithNullDate.State.ShouldBe(PantryItemState.Consumed);
+        fourthConsumeWithNullDate.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+
+        var fetched = await _pantryAppService.GetAsync(created.Id);
+        fetched.State.ShouldBe(PantryItemState.Consumed);
+        fetched.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+
+        var entityInDb = await WithUnitOfWorkAsync(async () => await _pantryItemRepository.FindAsync(created.Id));
+        entityInDb.ShouldNotBeNull();
+        entityInDb.ConsumedDate.ShouldBe(originalConsumedDate.Date);
+    }
+
+    [Fact]
+    public async Task Should_Reject_Update_When_Item_Is_Consumed_Or_Discarded()
+    {
+        var userId = Guid.NewGuid();
+        var today = _expirationManager.GetArgentinaLocalDate();
+        var product = await GetOrCreateSampleProductAsync();
+        var originalExpiration = today.AddDays(10);
+
+        using (ChangeCurrentUser(userId, "closed_edit_user"))
+        {
+            var consumedItem = await _pantryAppService.CreateAsync(new CreatePantryItemDto
+            {
+                ProductId = product.Id,
+                Quantity = 2m,
+                Unit = "kg",
+                ExpirationDate = originalExpiration,
+                PrivateNotes = "Nota original consumido"
+            });
+            var consumedDate = today;
+            await _pantryAppService.ConsumeAsync(consumedItem.Id, new ConsumePantryItemDto
+            {
+                ConsumedDate = consumedDate
+            });
+
+            var consumedException = await Should.ThrowAsync<BusinessException>(async () =>
+            {
+                await _pantryAppService.UpdateAsync(consumedItem.Id, new UpdatePantryItemDto
+                {
+                    Quantity = 99m,
+                    Unit = "litros",
+                    ExpirationDate = today.AddDays(30),
+                    PrivateNotes = "Intento modificar consumido"
+                });
+            });
+            consumedException.Code.ShouldBe(SmartPantryDomainErrorCodes.CannotEditClosedPantryItem);
+
+            var consumedInDb = await WithUnitOfWorkAsync(async () => await _pantryItemRepository.FindAsync(consumedItem.Id));
+            consumedInDb.ShouldNotBeNull();
+            consumedInDb.State.ShouldBe(PantryItemState.Consumed);
+            consumedInDb.Quantity.ShouldBe(2m);
+            consumedInDb.Unit.ShouldBe("kg");
+            consumedInDb.ExpirationDate.ShouldBe(originalExpiration.Date);
+            consumedInDb.PrivateNotes.ShouldBe("Nota original consumido");
+            consumedInDb.ConsumedDate.ShouldBe(consumedDate.Date);
+
+            var discardedId = Guid.NewGuid();
+            await WithUnitOfWorkAsync(async () =>
+            {
+                await _pantryItemRepository.InsertAsync(
+                    new PantryItem(
+                        discardedId,
+                        userId,
+                        product.Id,
+                        originalExpiration,
+                        PantryItemState.Discarded,
+                        quantity: 3m,
+                        unit: "unidades",
+                        privateNotes: "Nota original descartado"),
+                    autoSave: true);
+            });
+
+            var discardedException = await Should.ThrowAsync<BusinessException>(async () =>
+            {
+                await _pantryAppService.UpdateAsync(discardedId, new UpdatePantryItemDto
+                {
+                    Quantity = 10m,
+                    Unit = "g",
+                    ExpirationDate = today.AddDays(20),
+                    PrivateNotes = "Intento modificar descartado"
+                });
+            });
+            discardedException.Code.ShouldBe(SmartPantryDomainErrorCodes.CannotEditClosedPantryItem);
+
+            var discardedInDb = await WithUnitOfWorkAsync(async () => await _pantryItemRepository.FindAsync(discardedId));
+            discardedInDb.ShouldNotBeNull();
+            discardedInDb.State.ShouldBe(PantryItemState.Discarded);
+            discardedInDb.Quantity.ShouldBe(3m);
+            discardedInDb.Unit.ShouldBe("unidades");
+            discardedInDb.ExpirationDate.ShouldBe(originalExpiration.Date);
+            discardedInDb.PrivateNotes.ShouldBe("Nota original descartado");
         }
     }
 }

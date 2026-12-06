@@ -197,7 +197,11 @@
                 </td>
                 <td>
                   @if (hasValue(item.unit)) {
-                    {{ item.unit }}
+                    @if (presetUnitLabelKey(item.unit); as unitKey) {
+                      {{ unitKey | abpLocalization }}
+                    } @else {
+                      {{ item.unit }}
+                    }
                   } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
@@ -306,7 +310,13 @@
                 </dd>
                 <dt class="col-5">{{ '::Pantry:Unit' | abpLocalization }}</dt>
                 <dd class="col-7 mb-1">
-                  @if (hasValue(item.unit)) { {{ item.unit }} } @else {
+                  @if (hasValue(item.unit)) {
+                    @if (presetUnitLabelKey(item.unit); as unitKey) {
+                      {{ unitKey | abpLocalization }}
+                    } @else {
+                      {{ item.unit }}
+                    }
+                  } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
                 </dd>
@@ -729,57 +739,6 @@
         <i class="fa fa-check me-1" aria-hidden="true"></i>
       }
       {{ '::Pantry:Save' | abpLocalization }}
-    </button>
-  </ng-template>
-</abp-modal>
-
-<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
-  <ng-template #abpHeader>
-    <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
-  </ng-template>
-
-  <ng-template #abpBody>
-    <form [formGroup]="consumeForm()" (ngSubmit)="submitConsume()" novalidate>
-      @if (consumeServerError()) {
-        <div class="alert alert-danger" role="alert">{{ consumeServerError()! | abpLocalization }}</div>
-      }
-
-      <div class="mt-2">
-        <label for="pantry-consumed-date" class="form-label">{{ '::Pantry:ConsumedDate' | abpLocalization }}</label>
-        <input
-          id="pantry-consumed-date"
-          type="date"
-          min="1900-01-01"
-          max="2100-12-31"
-          class="form-control"
-          formControlName="consumedDate"
-          [class.is-invalid]="consumeForm().get('consumedDate')?.invalid && consumeForm().get('consumedDate')?.touched"
-        />
-        @if (consumeForm().get('consumedDate')?.hasError('required') && consumeForm().get('consumedDate')?.touched) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ConsumedDateRequired' | abpLocalization }}</div>
-        } @else if (consumeForm().get('consumedDate')?.hasError('invalidDate')) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidConsumedDate' | abpLocalization }}</div>
-        }
-      </div>
-    </form>
-  </ng-template>
-
-  <ng-template #abpFooter>
-    <button type="button" class="btn btn-secondary" abpClose [disabled]="isConsuming()">
-      {{ '::Pantry:Cancel' | abpLocalization }}
-    </button>
-    <button
-      type="button"
-      class="btn btn-success"
-      (click)="submitConsume()"
-      [disabled]="consumeForm().invalid || isConsuming()"
-    >
-      @if (isConsuming()) {
-        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-      } @else {
-        <i class="fa fa-check me-1" aria-hidden="true"></i>
-      }
-      {{ '::Pantry:ConfirmConsume' | abpLocalization }}
     </button>
   </ng-template>
 </abp-modal>

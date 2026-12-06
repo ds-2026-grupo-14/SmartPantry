@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using SmartPantry.Preferences;
 using SmartPantry.Products;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
@@ -153,6 +154,10 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
     public async Task<PantryItemDto> UpdateAsync(Guid id, UpdatePantryItemDto input)
     {
         var item = await GetOwnedItemAsync(id);
+        if (item.State != PantryItemState.Active)
+        {
+            throw new BusinessException(SmartPantryDomainErrorCodes.CannotEditClosedPantryItem);
+        }
 
         item.SetQuantity(input.Quantity);
         item.SetUnit(input.Unit);
@@ -173,6 +178,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
     public async Task<PantryItemDto> ConsumeAsync(Guid id, ConsumePantryItemDto? input = null)
     {
         var item = await GetOwnedItemAsync(id);
+        if (item.State == PantryItemState.Consumed)
+        {
+            return await MapToDtoAsync(item);
+        }
+
         var effectiveConsumedDate = (input?.ConsumedDate ?? _expirationManager.GetArgentinaLocalDate()).Date;
         item.Consume(effectiveConsumedDate);
 
@@ -271,7 +281,8 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
                         : 0)
             .ThenBy(x => x.Item.State == PantryItemState.Active ? x.Item.ExpirationDate : null)
             .ThenByDescending(x => x.Item.State == PantryItemState.Consumed ? x.Item.ConsumedDate : null)
-            .ThenBy(x => x.Product.Name);
+            .ThenBy(x => x.Product.Name)
+            .ThenBy(x => x.Item.Id);
     }
 
     private async Task<PantryItem> GetOwnedItemAsync(Guid id)

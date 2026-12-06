@@ -12,7 +12,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription, catchError, of, switchMap, tap } from 'rxjs';
-import { ListService, LocalizationPipe, PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import {
+  ListService,
+  LocalizationPipe,
+  LocalizationService,
+  PagedAndSortedResultRequestDto,
+} from '@abp/ng.core';
 import {
   Confirmation,
   ConfirmationService,
@@ -53,6 +58,12 @@ interface EditPantryFormValue {
 
 interface ConsumePantryFormValue {
   consumedDate: string | null;
+}
+
+interface PresetUnitOption {
+  readonly value: string;
+  readonly labelKey: string;
+  readonly aliases: ReadonlyArray<string>;
 }
 
 const MAX_UNIT_LENGTH = 32;
@@ -118,6 +129,7 @@ export class PantryComponent {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly localization = inject(LocalizationService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly PantryItemState = PantryItemState;
@@ -129,12 +141,12 @@ export class PantryComponent {
     { value: PantryItemState.Active, labelKey: '::Pantry:State:Active' },
     { value: PantryItemState.Consumed, labelKey: '::Pantry:State:Consumed' },
   ];
-  readonly presetUnits: ReadonlyArray<{ value: string; labelKey: string }> = [
-    { value: 'Kg', labelKey: '::Pantry:Unit:Kg' },
-    { value: 'g', labelKey: '::Pantry:Unit:G' },
-    { value: 'l', labelKey: '::Pantry:Unit:L' },
-    { value: 'ml', labelKey: '::Pantry:Unit:Ml' },
-    { value: 'unidades', labelKey: '::Pantry:Unit:Units' },
+  readonly presetUnits: ReadonlyArray<PresetUnitOption> = [
+    { value: 'Kg', labelKey: '::Pantry:Unit:Kg', aliases: ['kg'] },
+    { value: 'g', labelKey: '::Pantry:Unit:G', aliases: ['g'] },
+    { value: 'l', labelKey: '::Pantry:Unit:L', aliases: ['l'] },
+    { value: 'ml', labelKey: '::Pantry:Unit:Ml', aliases: ['ml'] },
+    { value: 'units', labelKey: '::Pantry:Unit:Units', aliases: ['unidades', 'units'] },
   ];
   readonly categoryOptions: ReadonlyArray<{ value: ItemCategory; labelKey: string }> = [
     { value: ItemCategory.Dairy, labelKey: '::Enum:ItemCategory.1' },
@@ -389,6 +401,10 @@ export class PantryComponent {
     return value !== null && value !== undefined && value !== '';
   }
 
+  presetUnitLabelKey(unitValue: string | null | undefined): string | null {
+    return this.findPresetUnit(unitValue)?.labelKey ?? null;
+  }
+
   get createNotesLength(): number {
     const value = this.createForm().get('privateNotes')?.value;
     return typeof value === 'string' ? value.length : 0;
@@ -542,6 +558,27 @@ export class PantryComponent {
     return `${year}-${month}-${day}`;
   }
 
+  private resolvePresetLocalizedText(preset: PresetUnitOption): string {
+    const localized = this.localization.instant(preset.labelKey)?.trim();
+    if (localized && localized !== preset.labelKey) {
+      return localized;
+    }
+    return preset.value;
+  }
+
+  private findPresetUnit(unitValue: string | null | undefined): PresetUnitOption | undefined {
+    const normalized = unitValue?.trim().toLowerCase();
+    if (!normalized) {
+      return undefined;
+    }
+    return this.presetUnits.find(
+      preset =>
+        preset.value.toLowerCase() === normalized ||
+        preset.aliases.includes(normalized) ||
+        this.resolvePresetLocalizedText(preset).toLowerCase() === normalized,
+    );
+  }
+
   private resolveUnitFormState(unitValue: string | null | undefined): {
     unitSelection: string;
     unit: string;
@@ -550,9 +587,7 @@ export class PantryComponent {
     if (!trimmed) {
       return { unitSelection: '', unit: '' };
     }
-    const matched = this.presetUnits.find(
-      preset => preset.value.toLowerCase() === trimmed.toLowerCase(),
-    );
+    const matched = this.findPresetUnit(trimmed);
     if (matched) {
       return { unitSelection: matched.value, unit: '' };
     }
@@ -570,7 +605,8 @@ export class PantryComponent {
       const trimmed = customUnit?.trim();
       return trimmed ? trimmed : null;
     }
-    return unitSelection;
+    const matched = this.findPresetUnit(unitSelection);
+    return matched ? this.resolvePresetLocalizedText(matched) : unitSelection;
   }
 
   edit(item: PantryItemDto) {

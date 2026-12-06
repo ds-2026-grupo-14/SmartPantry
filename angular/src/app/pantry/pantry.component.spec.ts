@@ -15,7 +15,12 @@ import { FormControl } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
-import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp/ng.core';
+import {
+  LIST_QUERY_DEBOUNCE_TIME,
+  LocalizationPipe,
+  LocalizationService,
+  PagedResultDto,
+} from '@abp/ng.core';
 import { PantryComponent, calendarDateValidator } from './pantry.component';
 import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
 import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
@@ -78,6 +83,17 @@ describe('PantryComponent (Capa 7)', () => {
   let confirmationServiceMock: {
     warn: ReturnType<typeof vi.fn>;
   };
+  let localizationServiceMock: {
+    instant: ReturnType<typeof vi.fn>;
+  };
+
+  const defaultLocalizedUnits: Record<string, string> = {
+    '::Pantry:Unit:Kg': 'Kg',
+    '::Pantry:Unit:G': 'g',
+    '::Pantry:Unit:L': 'l',
+    '::Pantry:Unit:Ml': 'ml',
+    '::Pantry:Unit:Units': 'unidades',
+  };
 
   let getListSubject: Subject<PagedResultDto<PantryItemDto>>;
   let queryParamMapSubject: BehaviorSubject<ParamMap>;
@@ -139,6 +155,10 @@ describe('PantryComponent (Capa 7)', () => {
       warn: vi.fn(),
     };
 
+    localizationServiceMock = {
+      instant: vi.fn((key: string) => defaultLocalizedUnits[key] ?? key),
+    };
+
     await TestBed.configureTestingModule({
       imports: [PantryComponent],
       providers: [
@@ -154,6 +174,7 @@ describe('PantryComponent (Capa 7)', () => {
         },
         { provide: Router, useValue: routerMock },
         { provide: ConfirmationService, useValue: confirmationServiceMock },
+        { provide: LocalizationService, useValue: localizationServiceMock },
       ],
     })
       .overrideComponent(PantryComponent, {
@@ -410,7 +431,9 @@ describe('PantryComponent (Capa 7)', () => {
     fixture.detectChanges();
 
     component.markAsConsumed(sampleItems[0]);
+    fixture.detectChanges();
     expect(component.isConsumeModalOpen()).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('#pantry-consumed-date').length).toBe(1);
     expect(component.consumeForm().get('consumedDate')?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     component.consumeForm().patchValue({ consumedDate: '2026-12-04' });
@@ -1135,6 +1158,7 @@ describe('PantryComponent (Capa 7)', () => {
       fixture.detectChanges();
 
       const compiled = fixture.nativeElement as HTMLElement;
+      expect(compiled.querySelectorAll('#pantry-consumed-date').length).toBe(1);
       const dateInput = compiled.querySelector<HTMLInputElement>('#pantry-consumed-date');
       expect(dateInput).not.toBeNull();
 
@@ -1221,6 +1245,54 @@ describe('PantryComponent (Capa 7)', () => {
       const optionTexts = Array.from(categorySelect.options).map(o => o.textContent?.trim());
       expect(optionTexts).toContain('::Enum:ItemCategory.1');
       expect(optionTexts).toContain('::Enum:ItemCategory.12');
+    });
+
+    it('should send localized preset unit when UI is in English and preload both unidades and units in edit()', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      fixture.detectChanges();
+
+      localizationServiceMock.instant.mockImplementation((key: string) =>
+        key === '::Pantry:Unit:Units' ? 'units' : (defaultLocalizedUnits[key] ?? key),
+      );
+
+      // Alta en inglés -> envía 'units'
+      productServiceMock.getList.mockReturnValueOnce(
+        of({
+          items: [{ id: 'prod-1', name: 'Huevos', category: ItemCategory.Dairy }],
+          totalCount: 1,
+        }),
+      );
+      component.openCreateModal();
+      component.createForm().patchValue({
+        productId: 'prod-1',
+        quantity: 6,
+        unitSelection: 'units',
+      });
+      pantryServiceMock.create.mockReturnValueOnce(of({ ...sampleItems[0], unit: 'units' }));
+
+      component.submitCreate();
+
+      expect(pantryServiceMock.create).toHaveBeenCalledWith(
+        expect.objectContaining({ unit: 'units' }),
+        { skipHandleError: true },
+      );
+
+      // Edición precarga tanto 'unidades' como 'units' (case-insensitive) sin caer en "Otra..."
+      for (const historicalUnit of ['unidades', 'UNIDADES', 'units', 'Units']) {
+        component.edit({ ...sampleItems[0], unit: historicalUnit });
+        expect(component.form().get('unitSelection')?.value).toBe('units');
+        expect(component.isOtherUnitSelected(component.form())).toBe(false);
+      }
+
+      pantryServiceMock.update.mockReturnValueOnce(of({ ...sampleItems[0], unit: 'units' }));
+      component.save();
+
+      expect(pantryServiceMock.update).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ unit: 'units' }),
+        { skipHandleError: true },
+      );
     });
   });
 });

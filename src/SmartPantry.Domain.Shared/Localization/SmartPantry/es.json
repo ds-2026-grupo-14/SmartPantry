@@ -208,6 +208,7 @@
     "SmartPantry:PantryItem:InvalidExpirationDate": "La fecha de vencimiento debe ser una fecha válida del calendario.",
     "SmartPantry:PantryItem:NotesTooLong": "La nota privada no puede superar los 500 caracteres.",
     "SmartPantry:PantryItem:InvalidConsumedDate": "La fecha de consumo debe ser una fecha válida del calendario.",
+    "SmartPantry:PantryItem:CannotEditClosedItem": "No se puede editar un ítem que ya fue consumido o descartado.",
     "Menu:Preferences": "Preferencias alimentarias",
     "Preferences:Title": "Preferencias alimentarias y alertas",
     "Preferences:Subtitle": "Configure los ingredientes o alérgenos que desea vigilar al consultar productos o administrar su despensa.",

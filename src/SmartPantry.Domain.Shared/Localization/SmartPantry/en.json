@@ -216,6 +216,7 @@
     "SmartPantry:PantryItem:InvalidExpirationDate": "Expiration date must be a valid calendar date.",
     "SmartPantry:PantryItem:NotesTooLong": "Private notes cannot exceed 500 characters.",
     "SmartPantry:PantryItem:InvalidConsumedDate": "Consumption date must be a valid calendar date.",
+    "SmartPantry:PantryItem:CannotEditClosedItem": "Cannot edit an item that has already been consumed or discarded.",
     "Menu:Preferences": "Dietary preferences",
     "Preferences:Title": "Dietary preferences & alerts",
     "Preferences:Subtitle": "Configure the ingredients or allergens you want to watch when browsing products or managing your pantry.",

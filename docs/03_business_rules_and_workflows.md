@@ -121,8 +121,8 @@ stateDiagram-v2
 | `(Inexistente)` | `CreateAsync` | `Active (0)` | Sí | Todo ítem ingresa activo al inventario del usuario. |
 | `Active (0)` | `UpdateAsync` | `Active (0)` | Sí | Permite actualizar `Quantity`, `Unit`, `ExpirationDate` y `PrivateNotes`, recalculando alerta de vencimiento. |
 | `Active (0)` | `ConsumeAsync` | `Consumed (1)` | Sí | Regla `BR-006`: preserva fila histórica, registra `ConsumedDate` y desactiva alertas activas (`Expiration` y `DietaryPreference`). |
-| `Consumed (1)` | `ConsumeAsync` | `Consumed (1)` | Idempotente (No-op en dominio, botón oculto en UI) | No genera duplicados ni errores si se invoca repetidamente. |
-| `Consumed (1)` | `Edit (UI Modal)` | — | Bloqueado en UI | Según decisión técnica TP10, los ítems consumidos representan historial cerrado en la grilla; solo admiten visualización o baja definitiva `DeleteAsync`. |
+| `Consumed (1)` | `ConsumeAsync` | `Consumed (1)` | Idempotente (No-op en aplicación/dominio, botón oculto en UI) | Conserva la `ConsumedDate` histórica original sin sobrescrituras, duplicados ni errores si se invoca repetidamente. |
+| `Consumed (1)` / `Discarded (2)` | `UpdateAsync` / `Edit (UI Modal)` | — | Bloqueado en UI y backend | Según decisión técnica TP10 y defensa en profundidad, los ítems cerrados representan historial inmutable: en UI se oculta el botón de edición y en backend `PUT /api/app/pantry/{id}` lanza `BusinessException("SmartPantry:PantryItem:CannotEditClosedItem")`; solo admiten visualización o baja definitiva `DeleteAsync`. |
 | `Cualquiera` | `DeleteAsync` | `(Eliminado físicamente)` | Sí (solo propietario) | Requiere confirmación en cliente y validación `GetOwnedItemAsync` en backend. |
 
 ---
