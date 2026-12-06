@@ -9,13 +9,13 @@ public interface IPantryAppService : IApplicationService
 {
     Task<PantryItemDto> GetAsync(Guid id);
 
-    Task<PagedResultDto<PantryItemDto>> GetListAsync(PagedAndSortedResultRequestDto input);
+    Task<PagedResultDto<PantryItemDto>> GetListAsync(GetPantryListInput input);
 
     Task<PantryItemDto> CreateAsync(CreatePantryItemDto input);
 
     Task<PantryItemDto> UpdateAsync(Guid id, UpdatePantryItemDto input);
 
-    Task<PantryItemDto> ConsumeAsync(Guid id);
+    Task<PantryItemDto> ConsumeAsync(Guid id, ConsumePantryItemDto? input = null);
 
     Task DeleteAsync(Guid id);
 }

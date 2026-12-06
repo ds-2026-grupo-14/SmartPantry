@@ -116,31 +116,31 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 **Documentos rectores:** `docs/02_data_models_and_schemas.md` (§3.2, §3.3), `docs/03_business_rules_and_workflows.md` (`BR-003`, `BR-006`, `BR-007`, `BR-009`), `docs/04_api_contracts_and_integrations.md` (§2.4).
 
 ### Backlog Secuencial del Bloque 3
-- [ ] **B3-T01 — Extensión de `PantryItem` con `PrivateNotes` (`RF-14`, `BR-009`)**
+- [x] **B3-T01 — Extensión de `PantryItem` con `PrivateNotes` (`RF-14`, `BR-009`)**
   - **Acción:** Agregar `MaxPrivateNotesLength = 500` en `PantryConsts.cs` y la propiedad `PrivateNotes` con método `SetPrivateNotes(string? notes)` en `PantryItem.cs` (trim automático, blanco -> `null`, excepción `SmartPantry:PantryItem:NotesTooLong` si supera 500 caracteres).
   - **Criterio de cierre:** Pruebas unitarias en `PantryItemDomainTests.cs` validando normalización y límite de 500 caracteres.
 
-- [ ] **B3-T02 — Migración EF Core de Notas Privadas e Índices de `AppPantryItems` (`RF-14`)**
-  - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración `AddPantryItemPrivateNotesAndIndexes` y ejecutar `DbMigrator`.
+- [x] **B3-T02 — Migración EF Core de Notas Privadas, Fecha de Consumo e Índices de `AppPantryItems` (`RF-14`)**
+  - **Acción:** Mapear `PrivateNotes` (`nvarchar(500)`), `ConsumedDate` (`datetime2`) y los índices `IX_AppPantryItems_UserId_CreationTime` e `IX_AppPantryItems_State_ExpirationDate` en `SmartPantryDbContext.cs`. Generar migración consolidada `AddPantryItemNotesConsumedDateAndIndexes` y ejecutar `DbMigrator`.
   - **Criterio de cierre:** Migración aplicada limpia en SQL Server y tests EF Core SQLite.
 
-- [ ] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
+- [x] **B3-T03 — Ampliación de `PantryAppService`: Notas, Alertas Activas y Sincronización Inmediata (`RF-13`, `RF-14`)**
   - **Acción:** Extender `CreatePantryItemDto` y `UpdatePantryItemDto` con `PrivateNotes`, y `PantryItemDto` con `PrivateNotes`, `IsExpired`, `IsExpiringSoon` y `List<PantryWarningDto> ActiveWarnings`. En `GetListAsync` y `GetAsync`, cruzar en lote con `AppPantryItemWarnings` (`IsActive == true`) y calcular banderas de vencimiento usando `PantryExpirationManager`. Sincronizar inmediatamente la alerta de vencimiento al ejecutar `CreateAsync`, `UpdateAsync` y `ConsumeAsync`.
   - **Criterio de cierre:** Tests unitarios y de integración en `PantryAppServiceTests.cs` y `EfCorePantryAppServiceTests.cs` comprobando persistencia de nota privada, rechazo `403 Forbidden` desde otro usuario (`BR-003`) y actualización inmediata de `ActiveWarnings`.
 
-- [ ] **B3-T04 — Regeneración de Proxies `@proxy/pantry` y Claves de Localización (`RF-10`, `RF-13`, `RF-14`)**
+- [x] **B3-T04 — Regeneración de Proxies `@proxy/pantry` y Claves de Localización (`RF-10`, `RF-13`, `RF-14`)**
   - **Acción:** Incorporar en `es.json` y `en.json` los textos para alta de ítem (`::Pantry:AddItem`, `::Pantry:SelectProduct`), estados de vencimiento (`::Pantry:Expired`, `::Pantry:ExpiringSoon`) y notas privadas (`::Pantry:PrivateNotes`, validaciones). Regenerar `@proxy/pantry`.
-  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales.
+  - **Criterio de cierre:** Contratos TypeScript sincronizados sin ediciones manuales. *(Nota técnica: claves con paridad `es`/`en` incluyendo códigos `SmartPantry:PantryItem:*` y reutilización de `Enum:ItemCategory.*`; `yarn lint` en verde sobre ESLint 9 Flat Config, `yarn build` y `yarn test --watch=false` en verde).*
 
-- [ ] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
+- [x] **B3-T05 — Modal de Alta en `PantryComponent` ("Agregar a mi despensa" — `RF-10`, `RF-14`)**
   - **Acción:** Incorporar botón primario *"Agregar producto"* en el encabezado de `PantryComponent` que abra modal reactivo permitiendo seleccionar un producto guardado (`ProductService.getList`) e ingresar cantidad, unidad, fecha de vencimiento y nota privada opcionales (`pantryService.create`), soportando además preselección por query param `?addProductId=<guid>` para conectar fluidamente desde `/catalog`.
   - **Criterio de cierre:** Creación completa desde Angular persistida en base de datos y reflejada en la tabla/tarjetas.
 
-- [ ] **B3-T06 — Visualización de Vencimientos Próximos, Alertas y Notas Privadas en `PantryComponent` (`RF-13`, `RF-14`)**
+- [x] **B3-T06 — Visualización de Vencimientos Próximos, Alertas y Notas Privadas en `PantryComponent` (`RF-13`, `RF-14`)**
   - **Acción:** Actualizar tabla desktop y tarjetas mobile de `PantryComponent` para destacar ítems vencidos (`bg-danger`) y próximos a vencer (`bg-warning text-dark`), renderizar sus `activeWarnings` informativas, mostrar `privateNotes` (o `"Sin notas"` / `"No especificado"`) e incluir el `textarea` validado (`maxLength(500)`) en el modal de edición.
   - **Criterio de cierre:** Distinción visual clara entre vigente, próximo a vencer, vencido y consumido tanto en desktop como en mobile.
 
-- [ ] **B3-T07 — Ampliación de Suite Vitest `pantry.component.spec.ts`**
+- [x] **B3-T07 — Ampliación de Suite Vitest `pantry.component.spec.ts`**
   - **Acción:** Agregar pruebas unitarias en `pantry.component.spec.ts` cubriendo apertura y envío del modal de creación (`RF-10`), renderizado de badges `isExpiringSoon` / `isExpired` (`RF-13`) y validación/visualización de `privateNotes` (`RF-14`).
   - **Criterio de cierre:** `yarn test --watch=false` y `yarn build` en verde.
 
