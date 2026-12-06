@@ -30,6 +30,7 @@ import {
   UpdatePantryItemDto,
 } from '../proxy/pantry';
 import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
+import { MedicalDisclaimerComponent } from '../shared/components/medical-disclaimer/medical-disclaimer.component';
 
 export type PantryViewStatus = 'loading' | 'error' | 'empty' | 'results';
 
@@ -61,6 +62,7 @@ const MIN_POSITIVE_QUANTITY = 0.01;
 const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
 const EXPIRATION_WARNING_TYPE = 'Expiration';
+const DIETARY_WARNING_TYPE = 'DietaryPreference';
 const OTHER_UNIT_OPTION = '__OTHER__';
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
@@ -104,6 +106,7 @@ export function customUnitGroupValidator(group: AbstractControl): ValidationErro
     ModalCloseDirective,
     LocalizationPipe,
     DatePipe,
+    MedicalDisclaimerComponent,
   ],
   providers: [ListService],
 })
@@ -134,18 +137,18 @@ export class PantryComponent {
     { value: 'unidades', labelKey: '::Pantry:Unit:Units' },
   ];
   readonly categoryOptions: ReadonlyArray<{ value: ItemCategory; labelKey: string }> = [
-    { value: ItemCategory.Dairy, labelKey: '::Pantry:Category:Dairy' },
-    { value: ItemCategory.Bakery, labelKey: '::Pantry:Category:Bakery' },
-    { value: ItemCategory.Beverages, labelKey: '::Pantry:Category:Beverages' },
-    { value: ItemCategory.CannedGoods, labelKey: '::Pantry:Category:CannedGoods' },
-    { value: ItemCategory.DryGoods, labelKey: '::Pantry:Category:DryGoods' },
-    { value: ItemCategory.FruitsAndVegetables, labelKey: '::Pantry:Category:FruitsAndVegetables' },
-    { value: ItemCategory.MeatAndFish, labelKey: '::Pantry:Category:MeatAndFish' },
-    { value: ItemCategory.Snacks, labelKey: '::Pantry:Category:Snacks' },
-    { value: ItemCategory.Condiments, labelKey: '::Pantry:Category:Condiments' },
-    { value: ItemCategory.Frozen, labelKey: '::Pantry:Category:Frozen' },
-    { value: ItemCategory.Cleaning, labelKey: '::Pantry:Category:Cleaning' },
-    { value: ItemCategory.Other, labelKey: '::Pantry:Category:Other' },
+    { value: ItemCategory.Dairy, labelKey: '::Enum:ItemCategory.1' },
+    { value: ItemCategory.Bakery, labelKey: '::Enum:ItemCategory.2' },
+    { value: ItemCategory.Beverages, labelKey: '::Enum:ItemCategory.3' },
+    { value: ItemCategory.CannedGoods, labelKey: '::Enum:ItemCategory.4' },
+    { value: ItemCategory.DryGoods, labelKey: '::Enum:ItemCategory.5' },
+    { value: ItemCategory.FruitsAndVegetables, labelKey: '::Enum:ItemCategory.6' },
+    { value: ItemCategory.MeatAndFish, labelKey: '::Enum:ItemCategory.7' },
+    { value: ItemCategory.Snacks, labelKey: '::Enum:ItemCategory.8' },
+    { value: ItemCategory.Condiments, labelKey: '::Enum:ItemCategory.9' },
+    { value: ItemCategory.Frozen, labelKey: '::Enum:ItemCategory.10' },
+    { value: ItemCategory.Cleaning, labelKey: '::Enum:ItemCategory.11' },
+    { value: ItemCategory.Other, labelKey: '::Enum:ItemCategory.12' },
   ];
 
   viewStatus = signal<PantryViewStatus>('loading');
@@ -182,6 +185,11 @@ export class PantryComponent {
       this.selectedCategory() !== null ||
       this.selectedState() !== null ||
       this.selectedExpired() !== null,
+  );
+  hasActiveDietaryWarnings = computed(() =>
+    this.pantryItems().some(item =>
+      this.activeWarningsOf(item).some(w => w.warningType === DIETARY_WARNING_TYPE),
+    ),
   );
 
   consumingItem = signal<PantryItemDto | undefined>(undefined);
@@ -566,6 +574,9 @@ export class PantryComponent {
   }
 
   edit(item: PantryItemDto) {
+    if (!this.isActive(item)) {
+      return;
+    }
     this.selectedItem.set(item);
     this.serverError.set(null);
     const resolvedUnit = this.resolveUnitFormState(item.unit);

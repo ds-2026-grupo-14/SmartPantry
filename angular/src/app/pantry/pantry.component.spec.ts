@@ -19,6 +19,7 @@ import { LIST_QUERY_DEBOUNCE_TIME, LocalizationPipe, PagedResultDto } from '@abp
 import { PantryComponent, calendarDateValidator } from './pantry.component';
 import { PantryItemDto, PantryItemState, PantryService } from '../proxy/pantry';
 import { ItemCategory, ProductDto, ProductService } from '../proxy/products';
+import { MedicalDisclaimerComponent } from '../shared/components/medical-disclaimer/medical-disclaimer.component';
 
 @Pipe({
   name: 'abpLocalization',
@@ -161,6 +162,14 @@ describe('PantryComponent (Capa 7)', () => {
         },
         add: {
           imports: [MockLocalizationPipe, MockModalComponent, MockModalCloseDirective],
+        },
+      })
+      .overrideComponent(MedicalDisclaimerComponent, {
+        remove: {
+          imports: [LocalizationPipe],
+        },
+        add: {
+          imports: [MockLocalizationPipe],
         },
       })
       .compileComponents();
@@ -1113,5 +1122,105 @@ describe('PantryComponent (Capa 7)', () => {
     expect(component.isConsumeModalOpen()).toBe(true);
     expect(component.consumeServerError()).toBe('::Pantry:SaveError');
     expect(component.consumeForm().get('consumedDate')?.value).toBe('2026-12-04');
+  });
+
+  // 17. CHG-05 DOM verification: Consume modal footer, MedicalDisclaimer (BR-001), Edit hidden on Consumed, Enum:ItemCategory
+  describe('CHG-05 UI integrations (Consume modal, MedicalDisclaimer, Edit guard, Enum:ItemCategory)', () => {
+    it('should render consume modal DOM with #pantry-consumed-date and submit via footer button', () => {
+      fixture.detectChanges();
+      getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
+      fixture.detectChanges();
+
+      component.markAsConsumed(sampleItems[0]);
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const dateInput = compiled.querySelector<HTMLInputElement>('#pantry-consumed-date');
+      expect(dateInput).not.toBeNull();
+
+      component.consumeForm().patchValue({ consumedDate: '2026-12-05' });
+      fixture.detectChanges();
+
+      pantryServiceMock.consume.mockReturnValueOnce(
+        of({ ...sampleItems[0], state: PantryItemState.Consumed, consumedDate: '2026-12-05T00:00:00Z' }),
+      );
+
+      const confirmBtn = Array.from(compiled.querySelectorAll<HTMLButtonElement>('.mock-modal button.btn-success'))
+        .find(btn => btn.textContent?.includes('::Pantry:ConfirmConsume'));
+      expect(confirmBtn).toBeDefined();
+      confirmBtn?.click();
+
+      expect(pantryServiceMock.consume).toHaveBeenCalledWith(
+        'item-1',
+        { consumedDate: '2026-12-05' },
+        { skipHandleError: true },
+      );
+      expect(component.isConsumeModalOpen()).toBe(false);
+    });
+
+    it('should render app-medical-disclaimer only when items have active DietaryPreference warnings (BR-001)', () => {
+      fixture.detectChanges();
+      const onlyExpirationItems: PantryItemDto[] = [
+        {
+          id: 'exp-only',
+          productName: 'Yogur',
+          state: PantryItemState.Active,
+          activeWarnings: [{ id: 'w1', warningType: 'Expiration', message: 'Próximo a vencer' }],
+        },
+      ];
+      getListSubject.next({ items: onlyExpirationItems, totalCount: 1 });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      expect(compiled.querySelector('app-medical-disclaimer')).toBeNull();
+
+      const dietaryItems: PantryItemDto[] = [
+        {
+          id: 'diet-1',
+          productName: 'Galletitas',
+          state: PantryItemState.Active,
+          activeWarnings: [{ id: 'w2', warningType: 'DietaryPreference', message: 'Coincidencia: gluten' }],
+        },
+      ];
+      getListSubject.next({ items: dietaryItems, totalCount: 1 });
+      fixture.detectChanges();
+
+      expect(compiled.querySelector('app-medical-disclaimer')).not.toBeNull();
+    });
+
+    it('should hide Edit button for Consumed and Discarded items in desktop and mobile views and reuse Enum:ItemCategory', () => {
+      fixture.detectChanges();
+      const items: PantryItemDto[] = [
+        { id: 'act-1', productName: 'Leche Activa', state: PantryItemState.Active },
+        { id: 'con-1', productName: 'Arroz Consumido', state: PantryItemState.Consumed },
+        { id: 'dis-1', productName: 'Tomate Descartado', state: PantryItemState.Discarded },
+      ];
+      getListSubject.next({ items, totalCount: 3 });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const rows = Array.from(compiled.querySelectorAll('.pantry-table tbody tr'));
+      const cards = Array.from(compiled.querySelectorAll('.pantry-card'));
+
+      // Desktop rows: only Active row has edit button
+      expect(rows[0].querySelector('button[title="::Pantry:EditItem"]')).not.toBeNull();
+      expect(rows[1].querySelector('button[title="::Pantry:EditItem"]')).toBeNull();
+      expect(rows[2].querySelector('button[title="::Pantry:EditItem"]')).toBeNull();
+
+      // Mobile cards: only Active card has edit button
+      expect(cards[0].textContent).toContain('::Pantry:EditItem');
+      expect(cards[1].textContent).not.toContain('::Pantry:EditItem');
+      expect(cards[2].textContent).not.toContain('::Pantry:EditItem');
+
+      // Defensive guard in edit()
+      component.edit(items[1]);
+      expect(component.isModalOpen()).toBe(false);
+
+      // Category filter options reuse Enum:ItemCategory.1..12
+      const categorySelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-category')!;
+      const optionTexts = Array.from(categorySelect.options).map(o => o.textContent?.trim());
+      expect(optionTexts).toContain('::Enum:ItemCategory.1');
+      expect(optionTexts).toContain('::Enum:ItemCategory.12');
+    });
   });
 });

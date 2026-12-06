@@ -3,7 +3,7 @@ import type { ItemCategory } from '../products/item-category.enum';
 import type { PantryItemState } from './pantry-item-state.enum';
 
 export interface ConsumePantryItemDto {
-  consumedDate: string | null;
+  consumedDate?: string | null;
 }
 
 export interface CreatePantryItemDto {

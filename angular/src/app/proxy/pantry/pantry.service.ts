@@ -11,7 +11,7 @@ export class PantryService {
   apiName = 'Default';
   
 
-  consume = (id: string, input: ConsumePantryItemDto, config?: Partial<Rest.Config>) =>
+  consume = (id: string, input?: ConsumePantryItemDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PantryItemDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
