@@ -1,9 +1,77 @@
 <div class="card pantry">
-  <div class="card-header">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
     <h5 class="card-title mb-0">{{ '::Pantry:Title' | abpLocalization }}</h5>
+    <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+      <i class="fa fa-plus me-1" aria-hidden="true"></i>{{ '::Pantry:AddItem' | abpLocalization }}
+    </button>
   </div>
 
   <div class="card-body">
+    <div class="pantry-filters border rounded p-3 mb-3 bg-body-tertiary">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-sm-6 col-lg-4">
+          <label for="pantry-filter-category" class="form-label small mb-1">
+            {{ '::Pantry:Filter:Category' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-category"
+            class="form-select form-select-sm"
+            [value]="selectedCategoryValue()"
+            (change)="onCategoryFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllCategories' | abpLocalization }}</option>
+            @for (cat of categoryOptions; track cat.value) {
+              <option [value]="cat.value">{{ cat.labelKey | abpLocalization }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label for="pantry-filter-state" class="form-label small mb-1">
+            {{ '::Pantry:Filter:State' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-state"
+            class="form-select form-select-sm"
+            [value]="selectedStateValue()"
+            (change)="onStateFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllStates' | abpLocalization }}</option>
+            @for (opt of stateFilterOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.labelKey | abpLocalization }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label for="pantry-filter-expiration" class="form-label small mb-1">
+            {{ '::Pantry:Filter:Expiration' | abpLocalization }}
+          </label>
+          <select
+            id="pantry-filter-expiration"
+            class="form-select form-select-sm"
+            [value]="selectedExpiredValue()"
+            (change)="onExpiredFilterChange($event)"
+          >
+            <option value="">{{ '::Pantry:Filter:AllExpirations' | abpLocalization }}</option>
+            <option value="true">{{ '::Pantry:Filter:Expired' | abpLocalization }}</option>
+            <option value="false">{{ '::Pantry:Filter:NotExpired' | abpLocalization }}</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-2 d-grid">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm pantry-clear-filters"
+            [disabled]="!hasActiveFilters()"
+            (click)="clearFilters()"
+          >
+            <i class="fa fa-times me-1" aria-hidden="true"></i>{{ '::Pantry:Filter:Clear' | abpLocalization }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     @switch (viewStatus()) {
       @case ('loading') {
         <div class="text-center py-4" role="status" aria-live="polite">
@@ -20,11 +88,26 @@
         </div>
       }
       @case ('empty') {
-        <div class="alert alert-info mb-0" role="status">
-          {{ '::Pantry:Empty' | abpLocalization }}
-        </div>
+        @if (hasActiveFilters()) {
+          <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="status">
+            <span>{{ '::Pantry:EmptyFiltered' | abpLocalization }}</span>
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="clearFilters()">
+              <i class="fa fa-times me-1" aria-hidden="true"></i>{{ '::Pantry:Filter:Clear' | abpLocalization }}
+            </button>
+          </div>
+        } @else {
+          <div class="alert alert-info mb-0" role="status">
+            {{ '::Pantry:Empty' | abpLocalization }}
+          </div>
+        }
       }
       @case ('results') {
+        @if (hasActiveDietaryWarnings()) {
+          <div class="mb-3">
+            <app-medical-disclaimer [compact]="true" />
+          </div>
+        }
+
         <!-- Tabla (>= md) -->
         <table class="table table-striped align-middle d-none d-md-table pantry-table">
           <thead>
@@ -39,8 +122,72 @@
           </thead>
           <tbody>
             @for (item of pantryItems(); track item.id) {
-              <tr [class.pantry-consumed]="!isActive(item)">
-                <td class="fw-semibold">{{ item.productName }}</td>
+              <tr
+                [class.pantry-consumed]="!isActive(item)"
+                [class.pantry-row-expired]="isItemExpired(item)"
+                [class.pantry-row-expiring-soon]="isItemExpiringSoon(item)"
+              >
+                <td>
+                  <span class="fw-semibold pantry-product-name">{{ item.productName }}</span>
+
+                  @if (activeWarningsOf(item).length > 0) {
+                    <ul
+                      class="list-unstyled mb-0 mt-1 small pantry-warnings"
+                      [attr.aria-label]="'::Pantry:ActiveWarnings' | abpLocalization"
+                    >
+                      @for (warning of activeWarningsOf(item); track warning.id ?? $index) {
+                        <li
+                          class="d-flex align-items-start gap-1"
+                          [class.text-danger]="isExpirationWarning(warning) && isItemExpired(item)"
+                          [class.text-warning-emphasis]="isExpirationWarning(warning) && !isItemExpired(item)"
+                          [class.text-primary-emphasis]="!isExpirationWarning(warning)"
+                        >
+                          @if (isExpirationWarning(warning) && isItemExpired(item)) {
+                            <i class="fa fa-exclamation-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          } @else if (isExpirationWarning(warning)) {
+                            <i class="fa fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          } @else {
+                            <i class="fa fa-info-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                          }
+                          <span class="text-break">{{ warning.message }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+
+                  <div class="mt-1 small pantry-notes-block">
+                    <div class="d-flex align-items-center gap-1">
+                      <span class="text-body-secondary">
+                        <i class="fa fa-sticky-note me-1" aria-hidden="true"></i>{{ '::Pantry:PrivateNotes' | abpLocalization }}:
+                      </span>
+                      @if (!hasPrivateNotes(item)) {
+                        <span class="text-muted fst-italic">{{ '::Pantry:NoNotes' | abpLocalization }}</span>
+                      } @else if (isCollapsibleNote(item.privateNotes)) {
+                        <button
+                          type="button"
+                          class="btn btn-link btn-sm p-0 lh-1 text-decoration-none pantry-note-toggle"
+                          [attr.aria-expanded]="isNoteExpanded(item.id)"
+                          [attr.aria-label]="'::Pantry:PrivateNotes' | abpLocalization"
+                          [title]="'::Pantry:PrivateNotes' | abpLocalization"
+                          (click)="toggleNoteExpansion(item.id)"
+                        >
+                          <i
+                            class="fa"
+                            [class.fa-chevron-down]="!isNoteExpanded(item.id)"
+                            [class.fa-chevron-up]="isNoteExpanded(item.id)"
+                            aria-hidden="true"
+                          ></i>
+                        </button>
+                      }
+                    </div>
+                    @if (hasPrivateNotes(item)) {
+                      <div
+                        class="text-body pantry-note-text mt-1"
+                        [class.pantry-note-clamped]="isCollapsibleNote(item.privateNotes) && !isNoteExpanded(item.id)"
+                      >{{ item.privateNotes }}</div>
+                    }
+                  </div>
+                </td>
                 <td>
                   @if (hasValue(item.quantity)) {
                     {{ item.quantity }}
@@ -57,7 +204,18 @@
                 </td>
                 <td>
                   @if (item.expirationDate) {
-                    {{ item.expirationDate | date: 'dd/MM/yyyy' }}
+                    <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                      <span>{{ item.expirationDate | date: 'dd/MM/yyyy' }}</span>
+                      @if (isItemExpired(item)) {
+                        <span class="badge bg-danger">{{ '::Pantry:Expired' | abpLocalization }}</span>
+                      } @else if (isItemExpiringSoon(item)) {
+                        <span class="badge bg-warning text-dark">{{ '::Pantry:ExpiringSoon' | abpLocalization }}</span>
+                      } @else if (isItemValidExpiration(item)) {
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                          {{ '::Pantry:ValidExpiration' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
                   } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
                   }
@@ -66,13 +224,23 @@
                   <span class="badge" [class.bg-success]="isActive(item)" [class.bg-secondary]="!isActive(item)">
                     {{ stateKey(item) | abpLocalization }}
                   </span>
+                  @if (isConsumed(item)) {
+                    <div class="small mt-1 text-body-secondary">
+                      <span>{{ '::Pantry:ConsumedDate' | abpLocalization }}: </span>
+                      @if (item.consumedDate) {
+                        <span>{{ item.consumedDate | date: 'dd/MM/yyyy' }}</span>
+                      } @else {
+                        <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
+                      }
+                    </div>
+                  }
                 </td>
                 <td class="text-end text-nowrap">
-                  <button type="button" class="btn btn-outline-primary btn-sm me-1"
-                    [title]="'::Pantry:EditItem' | abpLocalization" (click)="edit(item)">
-                    <i class="fa fa-edit"></i>
-                  </button>
                   @if (isActive(item)) {
+                    <button type="button" class="btn btn-outline-primary btn-sm me-1"
+                      [title]="'::Pantry:EditItem' | abpLocalization" (click)="edit(item)">
+                      <i class="fa fa-edit"></i>
+                    </button>
                     <button type="button" class="btn btn-outline-success btn-sm me-1"
                       [title]="'::Pantry:MarkAsConsumed' | abpLocalization" (click)="markAsConsumed(item)">
                       <i class="fa fa-check"></i>
@@ -91,13 +259,44 @@
         <!-- Tarjetas (< md) -->
         <div class="d-md-none d-flex flex-column gap-2">
           @for (item of pantryItems(); track item.id) {
-            <div class="border rounded p-3 pantry-card" [class.pantry-consumed]="!isActive(item)">
+            <div
+              class="border rounded p-3 pantry-card"
+              [class.pantry-consumed]="!isActive(item)"
+              [class.pantry-card-expired]="isItemExpired(item)"
+              [class.pantry-card-expiring-soon]="isItemExpiringSoon(item)"
+            >
               <div class="d-flex justify-content-between align-items-start gap-2">
                 <strong class="text-break">{{ item.productName }}</strong>
                 <span class="badge" [class.bg-success]="isActive(item)" [class.bg-secondary]="!isActive(item)">
                   {{ stateKey(item) | abpLocalization }}
                 </span>
               </div>
+
+              @if (activeWarningsOf(item).length > 0) {
+                <ul
+                  class="list-unstyled mb-0 mt-2 px-2 py-1 rounded bg-body-tertiary small pantry-warnings"
+                  [attr.aria-label]="'::Pantry:ActiveWarnings' | abpLocalization"
+                >
+                  @for (warning of activeWarningsOf(item); track warning.id ?? $index) {
+                    <li
+                      class="d-flex align-items-start gap-1"
+                      [class.text-danger]="isExpirationWarning(warning) && isItemExpired(item)"
+                      [class.text-warning-emphasis]="isExpirationWarning(warning) && !isItemExpired(item)"
+                      [class.text-primary-emphasis]="!isExpirationWarning(warning)"
+                    >
+                      @if (isExpirationWarning(warning) && isItemExpired(item)) {
+                        <i class="fa fa-exclamation-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      } @else if (isExpirationWarning(warning)) {
+                        <i class="fa fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      } @else {
+                        <i class="fa fa-info-circle mt-1 flex-shrink-0" aria-hidden="true"></i>
+                      }
+                      <span class="text-break">{{ warning.message }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+
               <dl class="row mb-2 mt-2 small">
                 <dt class="col-5">{{ '::Pantry:Quantity' | abpLocalization }}</dt>
                 <dd class="col-7 mb-1">
@@ -112,17 +311,68 @@
                   }
                 </dd>
                 <dt class="col-5">{{ '::Pantry:ExpirationDate' | abpLocalization }}</dt>
-                <dd class="col-7 mb-0">
-                  @if (item.expirationDate) { {{ item.expirationDate | date: 'dd/MM/yyyy' }} } @else {
+                <dd class="col-7 mb-1">
+                  @if (item.expirationDate) {
+                    <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                      <span>{{ item.expirationDate | date: 'dd/MM/yyyy' }}</span>
+                      @if (isItemExpired(item)) {
+                        <span class="badge bg-danger">{{ '::Pantry:Expired' | abpLocalization }}</span>
+                      } @else if (isItemExpiringSoon(item)) {
+                        <span class="badge bg-warning text-dark">{{ '::Pantry:ExpiringSoon' | abpLocalization }}</span>
+                      } @else if (isItemValidExpiration(item)) {
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                          {{ '::Pantry:ValidExpiration' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
+                  } @else {
                     <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
+                  }
+                </dd>
+                @if (isConsumed(item)) {
+                  <dt class="col-5">{{ '::Pantry:ConsumedDate' | abpLocalization }}</dt>
+                  <dd class="col-7 mb-1">
+                    @if (item.consumedDate) {
+                      <span>{{ item.consumedDate | date: 'dd/MM/yyyy' }}</span>
+                    } @else {
+                      <span class="text-muted fst-italic">{{ '::Pantry:NotSpecified' | abpLocalization }}</span>
+                    }
+                  </dd>
+                }
+                <dt class="col-5">{{ '::Pantry:PrivateNotes' | abpLocalization }}</dt>
+                <dd class="col-7 mb-0">
+                  @if (hasPrivateNotes(item)) {
+                    <div
+                      class="pantry-note-text"
+                      [class.pantry-note-clamped]="isCollapsibleNote(item.privateNotes) && !isNoteExpanded(item.id)"
+                    >{{ item.privateNotes }}</div>
+                    @if (isCollapsibleNote(item.privateNotes)) {
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm p-0 lh-1 mt-1 text-decoration-none pantry-note-toggle"
+                        [attr.aria-expanded]="isNoteExpanded(item.id)"
+                        [attr.aria-label]="'::Pantry:PrivateNotes' | abpLocalization"
+                        [title]="'::Pantry:PrivateNotes' | abpLocalization"
+                        (click)="toggleNoteExpansion(item.id)"
+                      >
+                        <i
+                          class="fa"
+                          [class.fa-chevron-down]="!isNoteExpanded(item.id)"
+                          [class.fa-chevron-up]="isNoteExpanded(item.id)"
+                          aria-hidden="true"
+                        ></i>
+                      </button>
+                    }
+                  } @else {
+                    <span class="text-muted fst-italic">{{ '::Pantry:NoNotes' | abpLocalization }}</span>
                   }
                 </dd>
               </dl>
               <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-outline-primary btn-sm" (click)="edit(item)">
-                  <i class="fa fa-edit me-1"></i>{{ '::Pantry:EditItem' | abpLocalization }}
-                </button>
                 @if (isActive(item)) {
+                  <button type="button" class="btn btn-outline-primary btn-sm" (click)="edit(item)">
+                    <i class="fa fa-edit me-1"></i>{{ '::Pantry:EditItem' | abpLocalization }}
+                  </button>
                   <button type="button" class="btn btn-outline-success btn-sm" (click)="markAsConsumed(item)">
                     <i class="fa fa-check me-1"></i>{{ '::Pantry:MarkAsConsumed' | abpLocalization }}
                   </button>
@@ -165,23 +415,49 @@
 
       <div class="mt-2">
         <label for="pantry-quantity" class="form-label">{{ '::Pantry:Quantity' | abpLocalization }}</label>
-        <input id="pantry-quantity" type="number" min="0" step="any" class="form-control"
+        <input id="pantry-quantity" type="number" min="0.01" step="0.01" class="form-control"
           formControlName="quantity"
           [class.is-invalid]="form().get('quantity')?.invalid && form().get('quantity')?.touched" />
         @if (form().get('quantity')?.hasError('min')) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityNonNegative' | abpLocalization }}</div>
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityPositive' | abpLocalization }}</div>
         }
       </div>
 
       <div class="mt-2">
-        <label for="pantry-unit" class="form-label">{{ '::Pantry:Unit' | abpLocalization }}</label>
-        <input id="pantry-unit" type="text" class="form-control" formControlName="unit"
-          [attr.maxlength]="null"
-          [class.is-invalid]="form().get('unit')?.invalid" />
-        @if (form().get('unit')?.hasError('maxlength')) {
-          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:UnitMaxLength' | abpLocalization }}</div>
-        }
+        <label for="pantry-unit-select" class="form-label">{{ '::Pantry:Unit' | abpLocalization }}</label>
+        <select
+          id="pantry-unit-select"
+          class="form-select"
+          formControlName="unitSelection"
+          (change)="onUnitSelectionChange(form())"
+        >
+          <option value="">{{ '::Pantry:UnitPlaceholder' | abpLocalization }}</option>
+          @for (unitOpt of presetUnits; track unitOpt.value) {
+            <option [value]="unitOpt.value">{{ unitOpt.labelKey | abpLocalization }}</option>
+          }
+          <option [value]="otherUnitOption">{{ '::Pantry:UnitOtherOption' | abpLocalization }}</option>
+        </select>
       </div>
+
+      @if (isOtherUnitSelected(form())) {
+        <div class="mt-2">
+          <label for="pantry-unit" class="form-label">{{ '::Pantry:CustomUnitLabel' | abpLocalization }}</label>
+          <input
+            id="pantry-unit"
+            type="text"
+            class="form-control"
+            formControlName="unit"
+            [attr.maxlength]="null"
+            [placeholder]="'::Pantry:CustomUnitPlaceholder' | abpLocalization"
+            [class.is-invalid]="form().get('unit')?.invalid || (form().hasError('customUnitRequired') && (form().get('unit')?.touched || form().get('unitSelection')?.touched))"
+          />
+          @if (form().get('unit')?.hasError('maxlength')) {
+            <div class="invalid-feedback d-block">{{ '::Pantry:Validation:UnitMaxLength' | abpLocalization }}</div>
+          } @else if (form().hasError('customUnitRequired') && (form().get('unit')?.touched || form().get('unitSelection')?.touched)) {
+            <div class="invalid-feedback d-block">{{ '::Pantry:Validation:CustomUnitRequired' | abpLocalization }}</div>
+          }
+        </div>
+      }
 
       <div class="mt-2">
         <label for="pantry-expiration" class="form-label">{{ '::Pantry:ExpirationDate' | abpLocalization }}</label>
@@ -191,6 +467,33 @@
         @if (form().get('expirationDate')?.hasError('invalidDate')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidExpirationDate' | abpLocalization }}</div>
         }
+      </div>
+
+      <div class="mt-2">
+        <label for="pantry-notes" class="form-label">{{ '::Pantry:PrivateNotes' | abpLocalization }}</label>
+        <textarea
+          id="pantry-notes"
+          rows="3"
+          class="form-control"
+          formControlName="privateNotes"
+          [attr.maxlength]="null"
+          [placeholder]="'::Pantry:PrivateNotesPlaceholder' | abpLocalization"
+          [class.is-invalid]="form().get('privateNotes')?.invalid"
+        ></textarea>
+        <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+          <div>
+            @if (form().get('privateNotes')?.hasError('maxlength')) {
+              <div class="invalid-feedback d-block mt-0">{{ '::Pantry:Validation:NotesMaxLength' | abpLocalization }}</div>
+            }
+          </div>
+          <small
+            class="ms-auto"
+            [class.text-danger]="editNotesLength > maxPrivateNotesLength"
+            [class.text-muted]="editNotesLength <= maxPrivateNotesLength"
+          >
+            {{ editNotesLength }}/{{ maxPrivateNotesLength }}
+          </small>
+        </div>
       </div>
     </form>
   </ng-template>
@@ -206,6 +509,277 @@
         <i class="fa fa-check me-1"></i>
       }
       {{ '::Pantry:Save' | abpLocalization }}
+    </button>
+  </ng-template>
+</abp-modal>
+
+<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
+  <ng-template #abpHeader>
+    <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
+  </ng-template>
+
+  <ng-template #abpBody>
+    <form [formGroup]="consumeForm()" (ngSubmit)="submitConsume()" novalidate>
+      @if (consumeServerError()) {
+        <div class="alert alert-danger" role="alert">{{ consumeServerError()! | abpLocalization }}</div>
+      }
+
+      <div class="mt-2">
+        <label for="pantry-consumed-date" class="form-label">{{ '::Pantry:ConsumedDate' | abpLocalization }}</label>
+        <input
+          id="pantry-consumed-date"
+          type="date"
+          min="1900-01-01"
+          max="2100-12-31"
+          class="form-control"
+          formControlName="consumedDate"
+          [class.is-invalid]="consumeForm().get('consumedDate')?.invalid && consumeForm().get('consumedDate')?.touched"
+        />
+        @if (consumeForm().get('consumedDate')?.hasError('required') && consumeForm().get('consumedDate')?.touched) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ConsumedDateRequired' | abpLocalization }}</div>
+        } @else if (consumeForm().get('consumedDate')?.hasError('invalidDate')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidConsumedDate' | abpLocalization }}</div>
+        }
+      </div>
+    </form>
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button type="button" class="btn btn-secondary" abpClose [disabled]="isConsuming()">
+      {{ '::Pantry:Cancel' | abpLocalization }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-success"
+      (click)="submitConsume()"
+      [disabled]="consumeForm().invalid || isConsuming()"
+    >
+      @if (isConsuming()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      } @else {
+        <i class="fa fa-check me-1" aria-hidden="true"></i>
+      }
+      {{ '::Pantry:ConfirmConsume' | abpLocalization }}
+    </button>
+  </ng-template>
+</abp-modal>
+
+<abp-modal [visible]="isCreateModalOpen()" (visibleChange)="onCreateModalVisibleChange($event)">
+  <ng-template #abpHeader>
+    <h3>{{ '::Pantry:AddItem' | abpLocalization }}</h3>
+  </ng-template>
+
+  <ng-template #abpBody>
+    <form [formGroup]="createForm()" (ngSubmit)="submitCreate()" novalidate>
+      @if (createServerError()) {
+        <div class="alert alert-danger" role="alert">{{ createServerError()! | abpLocalization }}</div>
+      }
+
+      @switch (productsStatus()) {
+        @case ('loading') {
+          <div class="d-flex align-items-center text-muted small mb-2" role="status" aria-live="polite">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            <span>{{ '::Pantry:Loading' | abpLocalization }}</span>
+          </div>
+        }
+        @case ('empty') {
+          <div class="alert alert-info py-2 mb-2" role="status">
+            {{ '::Pantry:NoProductsAvailable' | abpLocalization }}
+          </div>
+        }
+        @case ('error') {
+          <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-2" role="alert">
+            <span>{{ '::Pantry:ErrorLoading' | abpLocalization }}</span>
+            <button type="button" class="btn btn-outline-danger btn-sm" (click)="loadProducts()">
+              <i class="fa fa-redo me-1" aria-hidden="true"></i>{{ '::Pantry:Retry' | abpLocalization }}
+            </button>
+          </div>
+        }
+      }
+
+      <div class="mt-2">
+        <label for="create-pantry-product" class="form-label">{{ '::Pantry:SelectProduct' | abpLocalization }}</label>
+
+        <select
+          id="create-pantry-product"
+          class="form-select"
+          formControlName="productId"
+          [class.is-invalid]="createForm().get('productId')?.invalid && createForm().get('productId')?.touched"
+        >
+          <option value="">{{ '::Pantry:SelectProductPlaceholder' | abpLocalization }}</option>
+          @for (product of availableProducts(); track product.id) {
+            <option [value]="product.id">{{ productOptionLabel(product) }}</option>
+          }
+        </select>
+        @if (createForm().get('productId')?.hasError('required') && createForm().get('productId')?.touched) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ProductRequired' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-quantity" class="form-label">{{ '::Pantry:Quantity' | abpLocalization }}</label>
+        <input
+          id="create-pantry-quantity"
+          type="number"
+          min="0.01"
+          step="0.01"
+          class="form-control"
+          formControlName="quantity"
+          [class.is-invalid]="createForm().get('quantity')?.invalid && createForm().get('quantity')?.touched"
+        />
+        @if (createForm().get('quantity')?.hasError('min')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityPositive' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-unit-select" class="form-label">{{ '::Pantry:Unit' | abpLocalization }}</label>
+        <select
+          id="create-pantry-unit-select"
+          class="form-select"
+          formControlName="unitSelection"
+          (change)="onUnitSelectionChange(createForm())"
+        >
+          <option value="">{{ '::Pantry:UnitPlaceholder' | abpLocalization }}</option>
+          @for (unitOpt of presetUnits; track unitOpt.value) {
+            <option [value]="unitOpt.value">{{ unitOpt.labelKey | abpLocalization }}</option>
+          }
+          <option [value]="otherUnitOption">{{ '::Pantry:UnitOtherOption' | abpLocalization }}</option>
+        </select>
+      </div>
+
+      @if (isOtherUnitSelected(createForm())) {
+        <div class="mt-2">
+          <label for="create-pantry-unit" class="form-label">{{ '::Pantry:CustomUnitLabel' | abpLocalization }}</label>
+          <input
+            id="create-pantry-unit"
+            type="text"
+            class="form-control"
+            formControlName="unit"
+            [attr.maxlength]="null"
+            [placeholder]="'::Pantry:CustomUnitPlaceholder' | abpLocalization"
+            [class.is-invalid]="createForm().get('unit')?.invalid || (createForm().hasError('customUnitRequired') && (createForm().get('unit')?.touched || createForm().get('unitSelection')?.touched))"
+          />
+          @if (createForm().get('unit')?.hasError('maxlength')) {
+            <div class="invalid-feedback d-block">{{ '::Pantry:Validation:UnitMaxLength' | abpLocalization }}</div>
+          } @else if (createForm().hasError('customUnitRequired') && (createForm().get('unit')?.touched || createForm().get('unitSelection')?.touched)) {
+            <div class="invalid-feedback d-block">{{ '::Pantry:Validation:CustomUnitRequired' | abpLocalization }}</div>
+          }
+        </div>
+      }
+
+      <div class="mt-2">
+        <label for="create-pantry-expiration" class="form-label">{{ '::Pantry:ExpirationDate' | abpLocalization }}</label>
+        <input
+          id="create-pantry-expiration"
+          type="date"
+          min="1900-01-01"
+          max="2100-12-31"
+          class="form-control"
+          formControlName="expirationDate"
+          [class.is-invalid]="createForm().get('expirationDate')?.invalid"
+        />
+        @if (createForm().get('expirationDate')?.hasError('invalidDate')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidExpirationDate' | abpLocalization }}</div>
+        }
+      </div>
+
+      <div class="mt-2">
+        <label for="create-pantry-notes" class="form-label">{{ '::Pantry:PrivateNotes' | abpLocalization }}</label>
+        <textarea
+          id="create-pantry-notes"
+          rows="3"
+          class="form-control"
+          formControlName="privateNotes"
+          [attr.maxlength]="null"
+          [placeholder]="'::Pantry:PrivateNotesPlaceholder' | abpLocalization"
+          [class.is-invalid]="createForm().get('privateNotes')?.invalid"
+        ></textarea>
+        <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+          <div>
+            @if (createForm().get('privateNotes')?.hasError('maxlength')) {
+              <div class="invalid-feedback d-block mt-0">{{ '::Pantry:Validation:NotesMaxLength' | abpLocalization }}</div>
+            }
+          </div>
+          <small
+            class="ms-auto"
+            [class.text-danger]="createNotesLength > maxPrivateNotesLength"
+            [class.text-muted]="createNotesLength <= maxPrivateNotesLength"
+          >
+            {{ createNotesLength }}/{{ maxPrivateNotesLength }}
+          </small>
+        </div>
+      </div>
+    </form>
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button type="button" class="btn btn-secondary" abpClose [disabled]="isCreating()">
+      {{ '::Pantry:Cancel' | abpLocalization }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      (click)="submitCreate()"
+      [disabled]="createForm().invalid || productsStatus() !== 'results' || isCreating()"
+    >
+      @if (isCreating()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      } @else {
+        <i class="fa fa-check me-1" aria-hidden="true"></i>
+      }
+      {{ '::Pantry:Save' | abpLocalization }}
+    </button>
+  </ng-template>
+</abp-modal>
+
+<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
+  <ng-template #abpHeader>
+    <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
+  </ng-template>
+
+  <ng-template #abpBody>
+    <form [formGroup]="consumeForm()" (ngSubmit)="submitConsume()" novalidate>
+      @if (consumeServerError()) {
+        <div class="alert alert-danger" role="alert">{{ consumeServerError()! | abpLocalization }}</div>
+      }
+
+      <div class="mt-2">
+        <label for="pantry-consumed-date" class="form-label">{{ '::Pantry:ConsumedDate' | abpLocalization }}</label>
+        <input
+          id="pantry-consumed-date"
+          type="date"
+          min="1900-01-01"
+          max="2100-12-31"
+          class="form-control"
+          formControlName="consumedDate"
+          [class.is-invalid]="consumeForm().get('consumedDate')?.invalid && consumeForm().get('consumedDate')?.touched"
+        />
+        @if (consumeForm().get('consumedDate')?.hasError('required') && consumeForm().get('consumedDate')?.touched) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:ConsumedDateRequired' | abpLocalization }}</div>
+        } @else if (consumeForm().get('consumedDate')?.hasError('invalidDate')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:InvalidConsumedDate' | abpLocalization }}</div>
+        }
+      </div>
+    </form>
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button type="button" class="btn btn-secondary" abpClose [disabled]="isConsuming()">
+      {{ '::Pantry:Cancel' | abpLocalization }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-success"
+      (click)="submitConsume()"
+      [disabled]="consumeForm().invalid || isConsuming()"
+    >
+      @if (isConsuming()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      } @else {
+        <i class="fa fa-check me-1" aria-hidden="true"></i>
+      }
+      {{ '::Pantry:ConfirmConsume' | abpLocalization }}
     </button>
   </ng-template>
 </abp-modal>

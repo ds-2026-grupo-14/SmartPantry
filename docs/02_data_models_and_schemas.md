@@ -109,8 +109,8 @@ erDiagram
 ## 3. Definición Exhaustiva de Tablas y Entidades
 
 > **Nota sobre trazabilidad de migraciones y compatibilidad 100% hacia atrás:**
-> 1. En la columna *Estado Esquema*, `ACTIVO` indica tablas, columnas e índices ya creados exactamente así en las 4 migraciones vigentes (`20260902214828_Initial`, `20260911143729_AddProduct`, `20261002225523_AddPantryItemsAndWarnings`, `20261021224800_AddPantryItemQuantityAndUnit`). **Ninguna columna ni índice existente se renombra ni cambia de tipo.**
-> 2. `MIGRACIÓN PENDIENTE` indica únicamente extensiones aditivas (`AddColumn` anulables en tablas existentes o `CreateTable` para tablas nuevas), garantizando cero pérdida de datos en bases SQL Server ya pobladas.
+> 1. En la columna *Estado Esquema*, `ACTIVO` indica tablas, columnas e índices ya creados en las migraciones vigentes (`20260902214828_Initial`, `20260911143729_AddProduct`, `20261002225523_AddPantryItemsAndWarnings`, `20261021224800_AddPantryItemQuantityAndUnit`, `20261111222017_AddProductNutritionalDetails`, `20261123224824_AddUserDietaryPreferences`, `20261205233850_AddPantryItemNotesConsumedDateAndIndexes`). **Ninguna columna ni índice existente se renombra ni cambia de tipo.**
+> 2. `MIGRACIÓN PENDIENTE` indica extensiones planificadas aún no migradas (Bloque 4).
 > 3. Las reglas de rango (`CHECK` lógicos en tabla) se aplican en constructores/métodos de dominio C# tal como en las migraciones actuales.
 > 4. Las tablas de plantilla `AppAuthors` y `AppBooks` creadas en `20260902214828_Initial` permanecen intactas en `SmartPantryDbContext` para no romper el historial de migraciones ni los tests base de infraestructura.
 
@@ -130,10 +130,10 @@ erDiagram
 | `Quantity` | `quantity` | `nvarchar(32)` | `string?` | `NULL` | Presentación comercial (ej. `"500 g"`), máx. `32` | `ACTIVO` |
 | `Ingredients` | `ingredients` | `nvarchar(1024)` | `string?` | `NULL` | Texto de ingredientes, máx. `1024` (`MaxIngredientsLength`) | `ACTIVO` |
 | `Allergens` | `allergens` | `nvarchar(256)` | `string?` | `NULL` | Alérgenos declarados, máx. `256` (`MaxAllergensLength`) | `ACTIVO` |
-| `ExternalCategories` | `externalCategories` | `nvarchar(256)` | `string?` | `NULL` | Etiquetas textuales de categorías Open Food Facts, máx. `256` | `MIGRACIÓN PENDIENTE` |
-| `ImageUrl` | `imageUrl` | `nvarchar(512)` | `string?` | `NULL` | URL HTTPS de imagen frontal del envase, máx. `512` | `MIGRACIÓN PENDIENTE` |
-| `NutriScore` | `nutriScore` | `nvarchar(1)` | `string?` | `NULL` | `CHECK (NutriScore IN ('A','B','C','D','E') OR NutriScore IS NULL)` | `MIGRACIÓN PENDIENTE` |
-| `NovaGroup` | `novaGroup` | `int` | `int?` | `NULL` | `CHECK (NovaGroup BETWEEN 1 AND 4 OR NovaGroup IS NULL)` | `MIGRACIÓN PENDIENTE` |
+| `ExternalCategories` | `externalCategories` | `nvarchar(256)` | `string?` | `NULL` | Etiquetas textuales de categorías Open Food Facts, máx. `256` | `ACTIVO` |
+| `ImageUrl` | `imageUrl` | `nvarchar(512)` | `string?` | `NULL` | URL HTTPS de imagen frontal del envase, máx. `512` | `ACTIVO` |
+| `NutriScore` | `nutriScore` | `nvarchar(1)` | `string?` | `NULL` | `CHECK (NutriScore IN ('A','B','C','D','E') OR NutriScore IS NULL)` | `ACTIVO` |
+| `NovaGroup` | `novaGroup` | `int` | `int?` | `NULL` | `CHECK (NovaGroup BETWEEN 1 AND 4 OR NovaGroup IS NULL)` | `ACTIVO` |
 
 **Índices de `AppProducts`:**
 - `PK_AppProducts (Id)` — Clustered Index primario.
@@ -152,9 +152,10 @@ erDiagram
 | `ProductId` | `productId` | `uniqueidentifier` | `Guid` | `NOT NULL` | `FK_AppPantryItems_AppProducts_ProductId` (`ON DELETE CASCADE`) | `ACTIVO` |
 | `State` | `state` | `int` | `PantryItemState` | `NOT NULL` | Default `0` (`Active=0`, `Consumed=1`, `Discarded=2`) | `ACTIVO` |
 | `ExpirationDate` | `expirationDate` | `datetime2` | `DateTime?` | `NULL` | Fecha civil truncada a `00:00:00` (`1900-01-01` a `2100-12-31`) | `ACTIVO` |
-| `Quantity` | `quantity` | `decimal(18,2)` | `decimal?` | `NULL` | `CHECK (Quantity >= 0 OR Quantity IS NULL)` | `ACTIVO` |
+| `ConsumedDate` | `consumedDate` | `datetime2` | `DateTime?` | `NULL` | Fecha civil truncada a `00:00:00` (`1900-01-01` a `2100-12-31`) al pasar a `Consumed`; `NULL` en `Active`/`Discarded` | `ACTIVO` |
+| `Quantity` | `quantity` | `decimal(18,2)` | `decimal?` | `NULL` | `CHECK (Quantity >= 0.01 OR Quantity IS NULL)` (`MinPositiveQuantityDecimal = 0.01m`) | `ACTIVO` |
 | `Unit` | `unit` | `nvarchar(32)` | `string?` | `NULL` | Máx. `32` caracteres (`MaxUnitLength`) | `ACTIVO` |
-| `PrivateNotes` | `privateNotes` | `nvarchar(500)` | `string?` | `NULL` | Máx. `500` caracteres (`MaxPrivateNotesLength = 500`) | `MIGRACIÓN PENDIENTE` |
+| `PrivateNotes` | `privateNotes` | `nvarchar(500)` | `string?` | `NULL` | Máx. `500` caracteres (`MaxPrivateNotesLength = 500`) | `ACTIVO` |
 | `CreationTime` | `creationTime` | `datetime2` | `DateTime` | `NOT NULL` | Poblado automáticamente por `IAuditPropertySetter` | `ACTIVO` |
 | `CreatorId` | `creatorId` | `uniqueidentifier` | `Guid?` | `NULL` | Poblado automáticamente desde `ICurrentUser.Id` | `ACTIVO` |
 | `LastModificationTime` | `lastModificationTime` | `datetime2` | `DateTime?` | `NULL` | Actualizado automáticamente en cada `UpdateAsync` | `ACTIVO` |
@@ -165,8 +166,8 @@ erDiagram
 **Índices de `AppPantryItems`:**
 - `PK_AppPantryItems (Id)` — Clustered Index primario.
 - `IX_AppPantryItems_ProductId (ProductId)` (`ACTIVO`) — Optimiza joins e integridad referencial con `AppProducts`.
-- `IX_AppPantryItems_UserId_CreationTime (UserId, CreationTime DESC)` (`MIGRACIÓN PENDIENTE`) — Acelera directamente `PantryAppService.GetListAsync` (que filtra por `UserId == currentUserId` y ordena por `CreationTime desc` por defecto), evitando *Full Table Scans* a medida que crece la tabla multi-usuario.
-- `IX_AppPantryItems_State_ExpirationDate (State, ExpirationDate)` (`MIGRACIÓN PENDIENTE`) — Permite que `PantryExpirationManager` localice rápidamente ítems activos con fecha de vencimiento definida.
+- `IX_AppPantryItems_UserId_CreationTime (UserId ASC, CreationTime DESC)` (`ACTIVO`) — Acelera las consultas filtradas por `UserId == currentUserId` y el ordenamiento cronológico por usuario en `AppPantryItems`, evitando *Full Table Scans* a medida que crece la tabla multi-usuario.
+- `IX_AppPantryItems_State_ExpirationDate (State, ExpirationDate)` (`ACTIVO`) — Permite que `PantryExpirationManager` localice rápidamente ítems activos con fecha de vencimiento definida.
 
 ---
 
@@ -200,16 +201,16 @@ erDiagram
 
 | Columna (SQL / C#) | Propiedad JSON | Tipo SQL Server | Tipo C# | Null | Default / Constraint | Estado Esquema |
 |---|---|---|---|---|---|---|
-| `Id` | `id` | `uniqueidentifier` | `Guid` | `NOT NULL` | `PK_AppUserDietaryPreferences` | `MIGRACIÓN PENDIENTE` |
-| `UserId` | `userId` | `uniqueidentifier` | `Guid` | `NOT NULL` | `UNIQUE`, `FK` a `AbpUsers(Id)` (`ON DELETE CASCADE`) | `MIGRACIÓN PENDIENTE` |
-| `WatchedTerms` | `watchedTerms` (array en DTO) | `nvarchar(1024)` | `string` | `NOT NULL` | Términos normalizados en minúsculas sin acentos separados por `;` (máx. 30 ítems, `2..64` chars c/u) | `MIGRACIÓN PENDIENTE` |
-| `ShowAlertsOnScreen` | `showAlertsOnScreen` | `bit` | `bool` | `NOT NULL` | Default `1` (`true`) | `MIGRACIÓN PENDIENTE` |
-| `CreationTime` | `creationTime` | `datetime2` | `DateTime` | `NOT NULL` | Timestamp de creación | `MIGRACIÓN PENDIENTE` |
-| `CreatorId` | `creatorId` | `uniqueidentifier` | `Guid?` | `NULL` | Propietario autenticado | `MIGRACIÓN PENDIENTE` |
-| `LastModificationTime` | `lastModificationTime` | `datetime2` | `DateTime?` | `NULL` | Última edición de preferencias | `MIGRACIÓN PENDIENTE` |
-| `LastModifierId` | `lastModifierId` | `uniqueidentifier` | `Guid?` | `NULL` | Propietario autenticado | `MIGRACIÓN PENDIENTE` |
-| `ExtraProperties` | `extraProperties` | `nvarchar(max)` | `ExtraPropertyDictionary` | `NOT NULL` | JSON extensible de ABP | `MIGRACIÓN PENDIENTE` |
-| `ConcurrencyStamp` | `concurrencyStamp` | `nvarchar(40)` | `string` | `NOT NULL` | Token de concurrencia optimista | `MIGRACIÓN PENDIENTE` |
+| `Id` | `id` | `uniqueidentifier` | `Guid` | `NOT NULL` | `PK_AppUserDietaryPreferences` | `ACTIVO` |
+| `UserId` | `userId` | `uniqueidentifier` | `Guid` | `NOT NULL` | `UNIQUE`, `FK` a `AbpUsers(Id)` (`ON DELETE CASCADE`) | `ACTIVO` |
+| `WatchedTerms` | `watchedTerms` (array en DTO) | `nvarchar(1024)` | `string` | `NOT NULL` | Términos normalizados en minúsculas sin acentos separados por `;` (máx. 30 ítems, `2..64` chars c/u) | `ACTIVO` |
+| `ShowAlertsOnScreen` | `showAlertsOnScreen` | `bit` | `bool` | `NOT NULL` | Default `1` (`true`) | `ACTIVO` |
+| `CreationTime` | `creationTime` | `datetime2` | `DateTime` | `NOT NULL` | Timestamp de creación | `ACTIVO` |
+| `CreatorId` | `creatorId` | `uniqueidentifier` | `Guid?` | `NULL` | Propietario autenticado | `ACTIVO` |
+| `LastModificationTime` | `lastModificationTime` | `datetime2` | `DateTime?` | `NULL` | Última edición de preferencias | `ACTIVO` |
+| `LastModifierId` | `lastModifierId` | `uniqueidentifier` | `Guid?` | `NULL` | Propietario autenticado | `ACTIVO` |
+| `ExtraProperties` | `extraProperties` | `nvarchar(max)` | `ExtraPropertyDictionary` | `NOT NULL` | JSON extensible de ABP | `ACTIVO` |
+| `ConcurrencyStamp` | `concurrencyStamp` | `nvarchar(40)` | `string` | `NOT NULL` | Token de concurrencia optimista | `ACTIVO` |
 
 **Índices de `AppUserDietaryPreferences`:**
 - `PK_AppUserDietaryPreferences (Id)` — Clustered Index primario.

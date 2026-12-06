@@ -12,6 +12,8 @@ public class PantryItem : AuditedAggregateRoot<Guid>
     public DateTime? ExpirationDate { get; private set; }
     public decimal? Quantity { get; private set; }
     public string? Unit { get; private set; }
+    public string? PrivateNotes { get; private set; }
+    public DateTime? ConsumedDate { get; private set; }
 
     // Constructor sin parámetros requerido por Entity Framework Core
     protected PantryItem()
@@ -25,7 +27,9 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         DateTime? expirationDate = null,
         PantryItemState state = PantryItemState.Active,
         decimal? quantity = null,
-        string? unit = null) : base(id)
+        string? unit = null,
+        string? privateNotes = null,
+        DateTime? consumedDate = null) : base(id)
     {
         UserId = Check.NotNull(userId, nameof(userId));
         if (userId == Guid.Empty)
@@ -39,22 +43,39 @@ public class PantryItem : AuditedAggregateRoot<Guid>
             throw new BusinessException("SmartPantry:PantryItem:InvalidProductId", "El ProductId no puede ser vacío.");
         }
 
-        ExpirationDate = expirationDate;
+        SetExpirationDate(expirationDate);
         State = state;
         SetQuantity(quantity);
         SetUnit(unit);
+        SetPrivateNotes(privateNotes);
+        if (state == PantryItemState.Consumed && consumedDate.HasValue)
+        {
+            ValidateConsumedDate(consumedDate.Value);
+            ConsumedDate = consumedDate.Value.Date;
+        }
     }
 
     public void SetExpirationDate(DateTime? expirationDate)
     {
-        ExpirationDate = expirationDate;
+        if (expirationDate.HasValue)
+        {
+            ValidateCalendarYear(
+                expirationDate.Value,
+                "SmartPantry:PantryItem:InvalidExpirationDate",
+                "La fecha de vencimiento debe ser una fecha válida del calendario.");
+            ExpirationDate = expirationDate.Value.Date;
+        }
+        else
+        {
+            ExpirationDate = null;
+        }
     }
 
     public void SetQuantity(decimal? quantity)
     {
-        if (quantity.HasValue && quantity.Value < 0)
+        if (quantity.HasValue && quantity.Value < PantryConsts.MinPositiveQuantityDecimal)
         {
-            throw new BusinessException("SmartPantry:PantryItem:NegativeQuantity", "La cantidad no puede ser negativa.");
+            throw new BusinessException("SmartPantry:PantryItem:InvalidQuantity", "La cantidad debe ser mayor a 0.");
         }
         Quantity = quantity;
     }
@@ -69,18 +90,55 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         Unit = string.IsNullOrEmpty(normalized) ? null : normalized;
     }
 
-    public void Consume()
+    public void SetPrivateNotes(string? notes)
     {
+        var normalized = notes?.Trim();
+        if (!string.IsNullOrEmpty(normalized) && normalized.Length > PantryConsts.MaxPrivateNotesLength)
+        {
+            throw new BusinessException("SmartPantry:PantryItem:NotesTooLong", $"La nota privada no puede superar los {PantryConsts.MaxPrivateNotesLength} caracteres.");
+        }
+        PrivateNotes = string.IsNullOrEmpty(normalized) ? null : normalized;
+    }
+
+    public void Consume(DateTime? consumedDate = null)
+    {
+        if (consumedDate.HasValue)
+        {
+            ValidateConsumedDate(consumedDate.Value);
+            ConsumedDate = consumedDate.Value.Date;
+        }
+        else
+        {
+            ConsumedDate = null;
+        }
         State = PantryItemState.Consumed;
     }
 
     public void Discard()
     {
+        ConsumedDate = null;
         State = PantryItemState.Discarded;
     }
 
     public void SetActive()
     {
+        ConsumedDate = null;
         State = PantryItemState.Active;
+    }
+
+    private static void ValidateConsumedDate(DateTime consumedDate)
+    {
+        ValidateCalendarYear(
+            consumedDate,
+            "SmartPantry:PantryItem:InvalidConsumedDate",
+            "La fecha de consumo debe ser una fecha válida del calendario.");
+    }
+
+    private static void ValidateCalendarYear(DateTime date, string errorCode, string errorMessage)
+    {
+        if (date.Year < PantryConsts.MinCalendarYear || date.Year > PantryConsts.MaxCalendarYear)
+        {
+            throw new BusinessException(errorCode, errorMessage);
+        }
     }
 }

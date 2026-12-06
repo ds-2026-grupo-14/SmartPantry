@@ -1,6 +1,6 @@
-import type { CreatePantryItemDto, PantryItemDto, UpdatePantryItemDto } from './models';
+import type { ConsumePantryItemDto, CreatePantryItemDto, GetPantryListInput, PantryItemDto, UpdatePantryItemDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
-import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
+import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 
 @Injectable({
@@ -11,11 +11,12 @@ export class PantryService {
   apiName = 'Default';
   
 
-  consume = (id: string, config?: Partial<Rest.Config>) =>
+  consume = (id: string, input?: ConsumePantryItemDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PantryItemDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/pantry/${id}/consume`,
+      body: input,
     },
     { apiName: this.apiName,...config });
   
@@ -47,12 +48,12 @@ export class PantryService {
     { apiName: this.apiName,...config });
   
 
-  getList = (input: PagedAndSortedResultRequestDto, config?: Partial<Rest.Config>) =>
+  getList = (input: GetPantryListInput, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<PantryItemDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/pantry',
-      params: { sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { category: input.category, state: input.state, isExpired: input.isExpired, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
     { apiName: this.apiName,...config });
   

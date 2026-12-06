@@ -157,6 +157,9 @@ namespace SmartPantry.Migrations
                         .HasColumnType("nvarchar(40)")
                         .HasColumnName("ConcurrencyStamp");
 
+                    b.Property<DateTime?>("ConsumedDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreationTime")
                         .HasColumnType("datetime2")
                         .HasColumnName("CreationTime");
@@ -181,6 +184,10 @@ namespace SmartPantry.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("LastModifierId");
 
+                    b.Property<string>("PrivateNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -200,6 +207,13 @@ namespace SmartPantry.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("State", "ExpirationDate")
+                        .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
+
+                    b.HasIndex("UserId", "CreationTime")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_AppPantryItems_UserId_CreationTime");
 
                     b.ToTable("AppPantryItems", (string)null);
                 });
