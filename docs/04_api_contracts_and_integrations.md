@@ -265,10 +265,15 @@ Evalúa de forma determinista la compatibilidad de un producto (a partir de sus 
 ### 2.4 Módulo de Despensa Personal (`PantryAppService`)
 
 #### `GET /api/app/pantry`
-Lista de manera paginada exclusivamente los ítems pertenecientes a `CurrentUser.GetId()`, proyectando estado de vencimiento, notas privadas y advertencias activas (**RF-11, RF-13, RF-14**).
-- **Estado:** Implementado en backend y frontend (extensión pendiente en DTO para `privateNotes`, `isExpired`, `isExpiringSoon` y `activeWarnings`).
+Lista de manera paginada y filtrable exclusivamente los ítems pertenecientes a `CurrentUser.GetId()`, proyectando estado de vencimiento, fecha de consumo, notas privadas y advertencias activas (**RF-11, RF-13, RF-14**).
+- **Estado:** Implementado completo en backend y frontend (`GetPantryListInput` y `PantryItemDto`).
 - **Headers requeridos:** `Authorization: Bearer <token>`
-- **Query Parameters:** `skipCount=0&maxResultCount=10&sorting=CreationTime desc`
+- **Query Parameters (`GetPantryListInput`):**
+  - `category` (`ItemCategory?`, opcional): filtra por categoría del producto asociado.
+  - `state` (`PantryItemState?`, opcional): filtra por estado del ítem (`0 = Active`, `1 = Consumed`, `2 = Discarded`).
+  - `isExpired` (`bool?`, opcional): `true` devuelve únicamente ítems activos vencidos (`State == Active && ExpirationDate < today`); `false` excluye los ítems activos vencidos.
+  - `skipCount` (`int`, default `0`) y `maxResultCount` (`int`, default `10`).
+  - `sorting` (`string?`, opcional): whitelist tipada case-insensitive (`creationTime`, `expirationDate`, `consumedDate`, `quantity`, `unit`, `state`, `productName`, dirección `asc`/`desc`). Si se omite o contiene valores fuera de la whitelist, aplica el orden determinista por defecto (`Active` -> `Consumed` -> `Discarded`; en `Active`: `ExpirationDate == null` primero y luego `ExpirationDate ASC`; en `Consumed`: `ConsumedDate == null` primero y luego `ConsumedDate DESC`; desempate por `ProductName ASC`).
 - **Response `200 OK` (`PagedResultDto<PantryItemDto>`):**
 ```json
 {
@@ -282,18 +287,23 @@ Lista de manera paginada exclusivamente los ítems pertenecientes a `CurrentUser
       "quantity": 2.0,
       "unit": "paquetes",
       "expirationDate": "2026-11-06T00:00:00",
+      "consumedDate": null,
       "state": 0,
       "privateNotes": "Compradas en oferta para merienda del fin de semana.",
       "isExpired": false,
       "isExpiringSoon": true,
       "activeWarnings": [
         {
+          "id": "11111111-2222-3333-4444-555555555555",
           "warningType": "Expiration",
-          "message": "Próximo a vencer el 06/11/2026"
+          "message": "Próximo a vencer el 06/11/2026",
+          "creationTime": "2026-11-04T18:00:00Z"
         },
         {
+          "id": "66666666-7777-8888-9999-000000000000",
           "warningType": "DietaryPreference",
-          "message": "Coincidencia detectada con sus preferencias: gluten, leche"
+          "message": "Advertencia informativa: coincidencia detectada con sus preferencias: gluten, leche",
+          "creationTime": "2026-11-04T18:00:00Z"
         }
       ],
       "creationTime": "2026-11-04T18:00:00Z",
@@ -320,7 +330,7 @@ Agrega un producto guardado a la despensa privada del usuario autenticado (**RF-
 ```
 - **Response `200 OK`:** Retorna el `PantryItemDto` recién creado con sus `activeWarnings` evaluadas.
 - **Errores documentados:**
-  - `400 Bad Request`: `productId` vacío, `quantity < 0`, `unit > 32` chars o `privateNotes > 500` chars.
+  - `400 Bad Request`: `productId` vacío, `quantity < 0.01`, `unit > 32` chars, `expirationDate` fuera de `1900..2100` o `privateNotes > 500` chars.
   - `401 Unauthorized`: Sin sesión válida.
   - `404 Not Found`: El `productId` no existe en `AppProducts`.
 
@@ -337,16 +347,22 @@ Actualiza cantidad, unidad, fecha de vencimiento y nota privada de un ítem prop
 ```
 - **Response `200 OK`:** Retorna `PantryItemDto` actualizado.
 - **Errores documentados:**
-  - `400 Bad Request`: Violación de validaciones en cantidad, unidad, fecha o nota.
+  - `400 Bad Request`: Violación de validaciones en cantidad (`quantity < 0.01`), unidad, fecha (`1900..2100`) o nota.
   - `401 Unauthorized`: Sin token válido.
   - `403 Forbidden`: El ítem pertenece a otro usuario (`AbpAuthorizationException`, **BR-003**).
   - `404 Not Found`: `id` inexistente en `AppPantryItems`.
 
 #### `POST /api/app/pantry/{id}/consume`
-Marca un ítem propio como `Consumed (1)` conservándolo en el historial y desactivando su alerta de vencimiento (**RF-11, BR-006**).
-- **Request Body:** Vacío (`{}` o sin body).
-- **Response `200 OK`:** Retorna `PantryItemDto` con `"state": 1`.
-- **Errores:** `401 Unauthorized`, `403 Forbidden` (si es ajeno), `404 Not Found`.
+Marca un ítem propio como `Consumed (1)` registrando su `ConsumedDate`, conservándolo en el historial y desactivando sus alertas activas (`Expiration` y `DietaryPreference`) (**RF-11, BR-006, BR-010**).
+- **Request Body (`ConsumePantryItemDto?`, opcional):**
+  - `consumedDate` (`DateTime?`, opcional): fecha calendario válida (`1900..2100`). Si el cliente envía `{}` / sin body o `consumedDate: null`, el servidor aplica automáticamente la fecha civil local argentina actual (`GetArgentinaLocalDate()`).
+```json
+{
+  "consumedDate": "2026-12-05"
+}
+```
+- **Response `200 OK`:** Retorna `PantryItemDto` con `"state": 1`, `"consumedDate"` normalizada a fecha civil y `"activeWarnings": []`.
+- **Errores:** `400 Bad Request` (si `consumedDate` tiene año fuera de `1900..2100`), `401 Unauthorized`, `403 Forbidden` (si es ajeno), `404 Not Found`.
 
 #### `DELETE /api/app/pantry/{id}`
 Elimina físicamente el ítem propio y sus advertencias asociadas (**RF-11**).
