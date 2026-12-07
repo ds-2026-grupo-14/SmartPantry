@@ -373,6 +373,39 @@ describe('PreferencesComponent (Bloque 2)', () => {
     expect(component.watchedTerms()).toEqual(['gluten', 'soja']);
   });
 
+  it('should prevent default native form submission and add term chip when submitting the form', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: [],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#watched-term-input');
+    const form = el.querySelector<HTMLFormElement>('form');
+    expect(input).not.toBeNull();
+    expect(form).not.toBeNull();
+
+    input!.value = 'Milk';
+    input!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
+    form!.dispatchEvent(submitEvent);
+    fixture.detectChanges();
+
+    expect(submitEvent.defaultPrevented).toBe(true);
+    expect(component.watchedTerms()).toEqual(['milk']);
+    expect(component.termControl.value).toBe('');
+    expect(component.viewStatus()).toBe('results');
+
+    const chips = el.querySelectorAll('.watched-term-chip');
+    expect(chips.length).toBe(1);
+    expect(chips[0].textContent).toContain('milk');
+  });
+
   describe('normalizeDietaryTerm', () => {
     it('should strip accents, semicolons, excess whitespace and lowercase text', () => {
       expect(normalizeDietaryTerm('  Maní;  Tostado ')).toBe('mani tostado');

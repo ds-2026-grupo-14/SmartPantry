@@ -128,6 +128,10 @@ public class SmartPantryDbContext :
             b.Property(x => x.Quantity).HasMaxLength(ProductConsts.MaxQuantityLength);
             b.Property(x => x.Ingredients).HasMaxLength(ProductConsts.MaxIngredientsLength);
             b.Property(x => x.Allergens).HasMaxLength(ProductConsts.MaxAllergensLength);
+            b.Property(x => x.ExternalCategories).HasMaxLength(ProductConsts.MaxExternalCategoriesLength);
+            b.Property(x => x.ImageUrl).HasMaxLength(ProductConsts.MaxImageUrlLength);
+            b.Property(x => x.NutriScore).HasMaxLength(ProductConsts.MaxNutriScoreLength);
+            b.Property(x => x.NovaGroup);
 
             b.HasIndex(x => x.Barcode).IsUnique();
         });
@@ -140,8 +144,16 @@ public class SmartPantryDbContext :
             b.Property(x => x.ProductId).IsRequired();
             b.Property(x => x.State).IsRequired();
             b.Property(x => x.ExpirationDate);
+            b.Property(x => x.ConsumedDate);
             b.Property(x => x.Quantity).HasColumnType("decimal(18,2)");
             b.Property(x => x.Unit).HasMaxLength(PantryConsts.MaxUnitLength);
+            b.Property(x => x.PrivateNotes).HasMaxLength(PantryConsts.MaxPrivateNotesLength);
+
+            b.HasIndex(x => new { x.UserId, x.CreationTime })
+                .IsDescending(false, true)
+                .HasDatabaseName("IX_AppPantryItems_UserId_CreationTime");
+            b.HasIndex(x => new { x.State, x.ExpirationDate })
+                .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
 
             b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).IsRequired();
         });

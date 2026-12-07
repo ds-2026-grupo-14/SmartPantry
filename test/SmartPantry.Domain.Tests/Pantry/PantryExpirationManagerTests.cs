@@ -288,4 +288,74 @@ public class PantryExpirationManagerTests
         _warningsDb.Count.ShouldBe(1);
         _warningsDb[0].PantryItemId.ShouldBe(dryItem.Id);
     }
+
+    [Fact]
+    public async Task Should_Sync_Single_Item_Expiration_Warning_With_AutoSave_Without_Touching_Other_Items()
+    {
+        var dairyProduct = CreateProduct(ItemCategory.Dairy);
+        var bakeryProduct = CreateProduct(ItemCategory.Bakery);
+        var targetItem = CreatePantryItem(dairyProduct.Id, _referenceDate.AddDays(1));
+        CreatePantryItem(bakeryProduct.Id, _referenceDate.AddDays(-2));
+
+        await _manager.SyncItemExpirationWarningAsync(
+            targetItem,
+            dairyProduct.Category,
+            _referenceDate,
+            autoSave: true);
+
+        _warningsDb.Count.ShouldBe(1);
+        var warning = _warningsDb[0];
+        warning.PantryItemId.ShouldBe(targetItem.Id);
+        warning.WarningType.ShouldBe(PantryWarningConsts.ExpirationWarningType);
+        warning.IsActive.ShouldBeTrue();
+        warning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1):dd/MM/yyyy}");
+
+        await _warningRepository.Received(1).InsertAsync(
+            Arg.Is<PantryItemWarning>(w => w.PantryItemId == targetItem.Id),
+            autoSave: true,
+            Arg.Any<CancellationToken>());
+        await _pantryItemRepository.DidNotReceive().GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Should_Sync_Single_Item_Update_And_Deactivate_Preserving_Other_Warning_Types()
+    {
+        var product = CreateProduct(ItemCategory.Dairy);
+        var item = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
+
+        var dietaryWarning = new PantryItemWarning(
+            Guid.NewGuid(),
+            item.Id,
+            "DietaryPreference",
+            "Coincidencia informativa: leche",
+            isActive: true);
+        _warningsDb.Add(dietaryWarning);
+
+        // 1. Crea alerta de vencimiento próximo
+        await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate, autoSave: true);
+
+        _warningsDb.Count.ShouldBe(2);
+        var expirationWarning = _warningsDb.Single(w => w.WarningType == PantryWarningConsts.ExpirationWarningType);
+        expirationWarning.IsActive.ShouldBeTrue();
+        expirationWarning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1):dd/MM/yyyy}");
+
+        // 2. Cambia a fecha vencida -> actualiza el mensaje
+        item.SetExpirationDate(_referenceDate.AddDays(-1));
+        await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate, autoSave: true);
+
+        expirationWarning.IsActive.ShouldBeTrue();
+        expirationWarning.Message.ShouldBe($"Vencido el {_referenceDate.AddDays(-1):dd/MM/yyyy}");
+
+        // 3. Al consumir el ítem -> desactiva únicamente la advertencia de vencimiento
+        item.Consume();
+        await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate, autoSave: true);
+
+        expirationWarning.IsActive.ShouldBeFalse();
+        dietaryWarning.IsActive.ShouldBeTrue();
+
+        await _warningRepository.Received(2).UpdateAsync(
+            Arg.Is<PantryItemWarning>(w => w.Id == expirationWarning.Id),
+            autoSave: true,
+            Arg.Any<CancellationToken>());
+    }
 }

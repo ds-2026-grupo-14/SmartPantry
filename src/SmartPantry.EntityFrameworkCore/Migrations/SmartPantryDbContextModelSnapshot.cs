@@ -210,6 +210,9 @@ namespace SmartPantry.Migrations
                         .HasColumnType("nvarchar(40)")
                         .HasColumnName("ConcurrencyStamp");
 
+                    b.Property<DateTime?>("ConsumedDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreationTime")
                         .HasColumnType("datetime2")
                         .HasColumnName("CreationTime");
@@ -234,6 +237,10 @@ namespace SmartPantry.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("LastModifierId");
 
+                    b.Property<string>("PrivateNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -253,6 +260,13 @@ namespace SmartPantry.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("State", "ExpirationDate")
+                        .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
+
+                    b.HasIndex("UserId", "CreationTime")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_AppPantryItems_UserId_CreationTime");
 
                     b.ToTable("AppPantryItems", (string)null);
                 });
@@ -390,6 +404,14 @@ namespace SmartPantry.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("int");
 
+                    b.Property<string>("ExternalCategories")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
                     b.Property<string>("Ingredients")
                         .HasMaxLength(1024)
                         .HasColumnType("nvarchar(1024)");
@@ -398,6 +420,13 @@ namespace SmartPantry.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("NovaGroup")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NutriScore")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)");
 
                     b.Property<string>("Quantity")
                         .HasMaxLength(32)

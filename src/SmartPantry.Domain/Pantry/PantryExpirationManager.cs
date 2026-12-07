@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SmartPantry.Products;
+using Volo.Abp;
 using Volo.Abp.Guids;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
@@ -54,6 +55,31 @@ public class PantryExpirationManager : DomainService
         };
     }
 
+    public virtual async Task SyncItemExpirationWarningAsync(
+        PantryItem item,
+        ItemCategory category,
+        DateTime? referenceLocalDate = null,
+        bool autoSave = false,
+        CancellationToken cancellationToken = default)
+    {
+        Check.NotNull(item, nameof(item));
+
+        var today = (referenceLocalDate ?? GetArgentinaLocalDate()).Date;
+
+        var existingWarnings = await _warningRepository.GetListAsync(
+            w => w.PantryItemId == item.Id && w.WarningType == PantryWarningConsts.ExpirationWarningType,
+            cancellationToken: cancellationToken);
+        var existingWarning = existingWarnings.FirstOrDefault();
+
+        await EvaluateAndSyncItemAsync(
+            item,
+            category,
+            existingWarning,
+            today,
+            autoSave,
+            cancellationToken);
+    }
+
     public virtual async Task<int> ProcessExpirationsAsync(
         DateTime? referenceLocalDate = null,
         CancellationToken cancellationToken = default)
@@ -81,55 +107,79 @@ public class PantryExpirationManager : DomainService
         foreach (var item in items)
         {
             warningsDict.TryGetValue(item.Id, out var existingWarning);
-
-            // Si el ítem no está activo o no tiene fecha de vencimiento:
-            if (item.State != PantryItemState.Active || !item.ExpirationDate.HasValue)
-            {
-                if (existingWarning != null && existingWarning.IsActive)
-                {
-                    existingWarning.Deactivate();
-                    await _warningRepository.UpdateAsync(existingWarning, cancellationToken: cancellationToken);
-                }
-                continue;
-            }
-
-            var expDate = item.ExpirationDate.Value.Date;
             productsDict.TryGetValue(item.ProductId, out var product);
             var category = product?.Category ?? ItemCategory.Undefined;
-            var threshold = GetThresholdDays(category);
 
-            if (expDate < today)
+            var isWarningActive = await EvaluateAndSyncItemAsync(
+                item,
+                category,
+                existingWarning,
+                today,
+                autoSave: false,
+                cancellationToken: cancellationToken);
+
+            if (isWarningActive)
             {
-                // Vencido
-                var message = $"Vencido el {expDate:dd/MM/yyyy}";
-                await UpsertWarningAsync(item.Id, existingWarning, message, cancellationToken);
                 activeWarningsCount++;
-            }
-            else if (expDate <= today.AddDays(threshold))
-            {
-                // Próximo a vencer (dentro de umbral)
-                var message = $"Próximo a vencer el {expDate:dd/MM/yyyy}";
-                await UpsertWarningAsync(item.Id, existingWarning, message, cancellationToken);
-                activeWarningsCount++;
-            }
-            else
-            {
-                // Futuro lejano (más allá del umbral)
-                if (existingWarning != null && existingWarning.IsActive)
-                {
-                    existingWarning.Deactivate();
-                    await _warningRepository.UpdateAsync(existingWarning, cancellationToken: cancellationToken);
-                }
             }
         }
 
         return activeWarningsCount;
     }
 
+    private async Task<bool> EvaluateAndSyncItemAsync(
+        PantryItem item,
+        ItemCategory category,
+        PantryItemWarning? existingWarning,
+        DateTime today,
+        bool autoSave,
+        CancellationToken cancellationToken)
+    {
+        // Si el ítem no está activo o no tiene fecha de vencimiento:
+        if (item.State != PantryItemState.Active || !item.ExpirationDate.HasValue)
+        {
+            if (existingWarning != null && existingWarning.IsActive)
+            {
+                existingWarning.Deactivate();
+                await _warningRepository.UpdateAsync(existingWarning, autoSave: autoSave, cancellationToken: cancellationToken);
+            }
+            return false;
+        }
+
+        var expDate = item.ExpirationDate.Value.Date;
+        var threshold = GetThresholdDays(category);
+
+        if (expDate < today)
+        {
+            // Vencido
+            var message = $"Vencido el {expDate:dd/MM/yyyy}";
+            await UpsertWarningAsync(item.Id, existingWarning, message, autoSave, cancellationToken);
+            return true;
+        }
+
+        if (expDate <= today.AddDays(threshold))
+        {
+            // Próximo a vencer (dentro de umbral)
+            var message = $"Próximo a vencer el {expDate:dd/MM/yyyy}";
+            await UpsertWarningAsync(item.Id, existingWarning, message, autoSave, cancellationToken);
+            return true;
+        }
+
+        // Futuro lejano (más allá del umbral)
+        if (existingWarning != null && existingWarning.IsActive)
+        {
+            existingWarning.Deactivate();
+            await _warningRepository.UpdateAsync(existingWarning, autoSave: autoSave, cancellationToken: cancellationToken);
+        }
+
+        return false;
+    }
+
     private async Task UpsertWarningAsync(
         Guid pantryItemId,
         PantryItemWarning? existingWarning,
         string message,
+        bool autoSave,
         CancellationToken cancellationToken)
     {
         if (existingWarning != null)
@@ -137,7 +187,7 @@ public class PantryExpirationManager : DomainService
             if (!existingWarning.IsActive || existingWarning.Message != message)
             {
                 existingWarning.Reactivate(message);
-                await _warningRepository.UpdateAsync(existingWarning, cancellationToken: cancellationToken);
+                await _warningRepository.UpdateAsync(existingWarning, autoSave: autoSave, cancellationToken: cancellationToken);
             }
         }
         else
@@ -150,7 +200,7 @@ public class PantryExpirationManager : DomainService
                 message,
                 isActive: true);
 
-            await _warningRepository.InsertAsync(newWarning, cancellationToken: cancellationToken);
+            await _warningRepository.InsertAsync(newWarning, autoSave: autoSave, cancellationToken: cancellationToken);
         }
     }
 }

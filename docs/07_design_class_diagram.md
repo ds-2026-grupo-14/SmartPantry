@@ -154,16 +154,17 @@ classDiagram
             -productId : Guid
             -state : PantryItemState
             -expirationDate : Nullable~DateTime~
+            -consumedDate : Nullable~DateTime~
             -quantity : Nullable~Decimal~
             -unit : Nullable~String~
             -privateNotes : Nullable~String~
             #PantryItem()
-            +PantryItem(id : Guid, userId : Guid, productId : Guid, expirationDate : Nullable~DateTime~, state : PantryItemState, quantity : Nullable~Decimal~, unit : Nullable~String~, privateNotes : Nullable~String~)
+            +PantryItem(id : Guid, userId : Guid, productId : Guid, expirationDate : Nullable~DateTime~, state : PantryItemState, quantity : Nullable~Decimal~, unit : Nullable~String~, privateNotes : Nullable~String~, consumedDate : Nullable~DateTime~)
             +SetExpirationDate(expirationDate : Nullable~DateTime~) void
             +SetQuantity(quantity : Nullable~Decimal~) void
             +SetUnit(unit : Nullable~String~) void
             +SetPrivateNotes(notes : Nullable~String~) void
-            +Consume() void
+            +Consume(consumedDate : Nullable~DateTime~) void
             +Discard() void
             +SetActive() void
         }
@@ -208,8 +209,10 @@ classDiagram
             -_guidGenerator : IGuidGenerator
             +GetArgentinaLocalDate() DateTime
             +GetThresholdDays(category : ItemCategory) Int32
+            +SyncItemExpirationWarningAsync(item : PantryItem, category : ItemCategory, referenceLocalDate : Nullable~DateTime~, autoSave : Boolean, cancellationToken : CancellationToken) Task
             +ProcessExpirationsAsync(referenceLocalDate : Nullable~DateTime~, cancellationToken : CancellationToken) Task~Int32~
-            -UpsertWarningAsync(pantryItemId : Guid, existingWarning : Nullable~PantryItemWarning~, message : String, cancellationToken : CancellationToken) Task
+            -EvaluateAndSyncItemAsync(item : PantryItem, category : ItemCategory, existingWarning : Nullable~PantryItemWarning~, today : DateTime, autoSave : Boolean, cancellationToken : CancellationToken) Task~Boolean~
+            -UpsertWarningAsync(pantryItemId : Guid, existingWarning : Nullable~PantryItemWarning~, message : String, autoSave : Boolean, cancellationToken : CancellationToken) Task
         }
 
         class DietaryWarningManager {
@@ -280,11 +283,22 @@ classDiagram
             +Quantity : Nullable~Decimal~
             +Unit : Nullable~String~
             +ExpirationDate : Nullable~DateTime~
+            +ConsumedDate : Nullable~DateTime~
             +State : PantryItemState
             +PrivateNotes : Nullable~String~
             +IsExpired : Boolean
             +IsExpiringSoon : Boolean
             +ActiveWarnings : List~PantryWarningDto~
+        }
+
+        class GetPantryListInput {
+            +Category : Nullable~ItemCategory~
+            +State : Nullable~PantryItemState~
+            +IsExpired : Nullable~Boolean~
+        }
+
+        class ConsumePantryItemDto {
+            +ConsumedDate : Nullable~DateTime~
         }
 
         class DietaryPreferenceDto {
@@ -330,10 +344,10 @@ classDiagram
         class IPantryAppService {
             <<interface>>
             +GetAsync(id : Guid) Task~PantryItemDto~
-            +GetListAsync(input : PagedAndSortedResultRequestDto) Task~PagedResultDto_PantryItemDto~
+            +GetListAsync(input : GetPantryListInput) Task~PagedResultDto_PantryItemDto~
             +CreateAsync(input : CreatePantryItemDto) Task~PantryItemDto~
             +UpdateAsync(id : Guid, input : UpdatePantryItemDto) Task~PantryItemDto~
-            +ConsumeAsync(id : Guid) Task~PantryItemDto~
+            +ConsumeAsync(id : Guid, input : Nullable~ConsumePantryItemDto~) Task~PantryItemDto~
             +DeleteAsync(id : Guid) Task
         }
 
@@ -381,13 +395,13 @@ classDiagram
             -_expirationManager : PantryExpirationManager
             -_dietaryWarningManager : DietaryWarningManager
             +GetAsync(id : Guid) Task~PantryItemDto~
-            +GetListAsync(input : PagedAndSortedResultRequestDto) Task~PagedResultDto_PantryItemDto~
+            +GetListAsync(input : GetPantryListInput) Task~PagedResultDto_PantryItemDto~
             +CreateAsync(input : CreatePantryItemDto) Task~PantryItemDto~
             +UpdateAsync(id : Guid, input : UpdatePantryItemDto) Task~PantryItemDto~
-            +ConsumeAsync(id : Guid) Task~PantryItemDto~
+            +ConsumeAsync(id : Guid, input : Nullable~ConsumePantryItemDto~) Task~PantryItemDto~
             +DeleteAsync(id : Guid) Task
             -GetOwnedItemAsync(id : Guid) Task~PantryItem~
-            -MapToDtoAsync(item : PantryItem) Task~PantryItemDto~
+            -MapToDtoAsync(item : PantryItem, preloadedProduct : Nullable~Product~) Task~PantryItemDto~
         }
 
         class DietaryPreferenceAppService {

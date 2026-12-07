@@ -47,8 +47,8 @@
 ### `BR-006` — Conservación de Ítems Consumidos vs Eliminación Explícita
 - **Requerimientos asociados:** Regla de Negocio 6, RF-11.
 - **Precondiciones:** Ítem existente en `AppPantryItems` perteneciente al usuario actual.
-- **Regla Inmutable:** Invocar `ConsumeAsync(id)` **no elimina** la fila de `AppPantryItems`: ejecuta `item.Consume()`, cambiando `State` a `PantryItemState.Consumed (1)`. El registro permanece en la base de datos como historial y se muestra con badge diferenciado en la grilla. Solo la operación explícita `DeleteAsync(id)`, precedida en frontend por confirmación modal del usuario, remueve físicamente el registro y sus advertencias asociadas.
-- **Efectos colaterales:** Al pasar a `Consumed`, cualquier advertencia activa de vencimiento sobre ese ítem se desactiva (`IsActive = false`) de inmediato o en el siguiente ciclo de `PantryExpirationManager`.
+- **Regla Inmutable:** Invocar `ConsumeAsync(id, input?)` **no elimina** la fila de `AppPantryItems`: ejecuta `item.Consume(consumedDate)`, cambiando `State` a `PantryItemState.Consumed (1)` y registrando `ConsumedDate` (truncada a `.Date`, con fallback a la fecha calendario argentina actual si el cliente omite `ConsumedDate` o envía `{}`). El registro permanece en la base de datos como historial y se muestra con badge diferenciado en la grilla. Solo la operación explícita `DeleteAsync(id)`, precedida en frontend por confirmación modal del usuario, remueve físicamente el registro y sus advertencias asociadas.
+- **Efectos colaterales:** Al pasar a `Consumed`, cualquier advertencia activa (`"Expiration"` y `"DietaryPreference"`) sobre ese ítem se desactiva (`IsActive = false`) de inmediato en la misma transacción.
 
 ### `BR-007` — Cálculo Determinista de Vencimientos por Categoría y Calendario Argentino
 - **Requerimientos asociados:** RF-13, RF-15.
@@ -80,19 +80,20 @@
 - **Requerimientos asociados:** RF-08, RF-10, RF-11, RF-14.
 - **Precondiciones:** Construcción o mutación de `Product`, `PantryItem` y `UserDietaryPreference`.
 - **Regla Inmutable:**
-  - `PantryItem.Quantity`: opcional (`null`), pero si tiene valor debe cumplir `Quantity >= 0` (lanza `BusinessException("SmartPantry:PantryItem:NegativeQuantity")`).
+  - `PantryItem.Quantity`: opcional (`null`), pero si tiene valor debe cumplir `Quantity >= 0.01m` (`PantryConsts.MinPositiveQuantityDecimal`, lanza `BusinessException("SmartPantry:PantryItem:InvalidQuantity")`).
   - `PantryItem.Unit`: opcional (`null`), normalizada con `.Trim()`; cadenas en blanco se convierten en `null`; longitud máxima `32` caracteres (`SmartPantry:PantryItem:UnitTooLong`).
   - `PantryItem.PrivateNotes`: opcional (`null`), normalizada con `.Trim()`; cadenas en blanco se convierten en `null`; longitud máxima `500` caracteres (`SmartPantry:PantryItem:NotesTooLong`).
-  - `PantryItem.ExpirationDate`: opcional (`null`); si se informa, debe ser una fecha civil válida entre `1900-01-01` y `2100-12-31` (`SmartPantry:PantryItem:InvalidExpirationDate`).
+  - `PantryItem.ExpirationDate`: opcional (`null`); si se informa, debe ser una fecha civil válida entre `1900-01-01` y `2100-12-31` (`SmartPantry:PantryItem:InvalidExpirationDate`), truncada a `.Date`.
+  - `PantryItem.ConsumedDate`: opcional (`null`); cuando se informa en `Consume(consumedDate)` o al construir un ítem `Consumed`, debe ser una fecha civil válida entre `1900-01-01` y `2100-12-31` (`SmartPantry:PantryItem:InvalidConsumedDate`), truncada a `.Date`; `Discard()` y `SetActive()` la limpian a `null`.
   - `Product.Category`: debe ser un valor definido de `ItemCategory` distinto de `ItemCategory.Undefined (0)`.
-- **Efectos colaterales:** Las invariantes se protegen en el constructor y métodos `Set*` del dominio, impidiendo estados corruptos incluso si se invoca la entidad fuera de los DTOs HTTP.
+- **Efectos colaterales:** Las invariantes se protegen en el constructor y métodos `Set*`/`Consume` del dominio, impidiendo estados corruptos incluso si se invoca la entidad fuera de los DTOs HTTP.
 
 ### `BR-010` — Persistencia de Advertencia Alimentaria al Incorporar a Despensa
 - **Requerimientos asociados:** RF-12, HU-04.
-- **Precondiciones:** Ejecución de `PantryAppService.CreateAsync` o cambio de preferencias del usuario en `DietaryPreferenceAppService.UpdateMyPreferencesAsync`.
+- **Precondiciones:** Ejecución de `PantryAppService.CreateAsync`, `PantryAppService.ConsumeAsync` o cambio de preferencias del usuario en `DietaryPreferenceAppService.UpdateMyPreferencesAsync`.
 - **Regla Inmutable:** Al agregar un `PantryItem`, `DietaryWarningManager` evalúa el `Product` asociado contra las `UserDietaryPreference` del usuario:
   - Si el estado es `Warning` o `Unverifiable`, persiste (o reactiva) una fila en `AppPantryItemWarnings` con `WarningType = "DietaryPreference"` e `IsActive = true` detallando los términos coincidentes o el carácter no verificable.
-  - Si el estado es `Compatible` o `NotConfigured`, desactiva cualquier `PantryItemWarning` previa de tipo `"DietaryPreference"` para ese ítem.
+  - Si el estado es `Compatible` o `NotConfigured`, o cuando el ítem pasa a `Consumed`, desactiva cualquier `PantryItemWarning` previa de tipo `"DietaryPreference"` para ese ítem.
 - **Efectos colaterales:** Cuando el usuario modifica sus `WatchedTerms` en `/preferences`, el servicio recalcula de manera idempotente las advertencias `"DietaryPreference"` de sus ítems de despensa activos.
 
 ---
@@ -105,7 +106,7 @@
 stateDiagram-v2
     [*] --> Active : CreateAsync() [Alta en despensa]
     Active --> Active : UpdateAsync() [Editar cantidad / unidad / fecha / nota]
-    Active --> Consumed : ConsumeAsync() [Marcar consumido - conserva historial]
+    Active --> Consumed : ConsumeAsync(input?) [Marcar consumido con ConsumedDate - conserva historial]
     Active --> Discarded : Discard() [Descarte por deterioro]
     Consumed --> Active : SetActive() [Reactivación explícita de dominio]
     Discarded --> Active : SetActive() [Reactivación explícita de dominio]
@@ -119,9 +120,9 @@ stateDiagram-v2
 |---|---|---|---|---|
 | `(Inexistente)` | `CreateAsync` | `Active (0)` | Sí | Todo ítem ingresa activo al inventario del usuario. |
 | `Active (0)` | `UpdateAsync` | `Active (0)` | Sí | Permite actualizar `Quantity`, `Unit`, `ExpirationDate` y `PrivateNotes`, recalculando alerta de vencimiento. |
-| `Active (0)` | `ConsumeAsync` | `Consumed (1)` | Sí | Regla `BR-006`: preserva fila histórica y desactiva alertas activas de vencimiento. |
-| `Consumed (1)` | `ConsumeAsync` | `Consumed (1)` | Idempotente (No-op en dominio, botón oculto en UI) | No genera duplicados ni errores si se invoca repetidamente. |
-| `Consumed (1)` | `Edit (UI Modal)` | — | Bloqueado en UI | Según decisión técnica TP10, los ítems consumidos representan historial cerrado en la grilla; solo admiten visualización o baja definitiva `DeleteAsync`. |
+| `Active (0)` | `ConsumeAsync` | `Consumed (1)` | Sí | Regla `BR-006`: preserva fila histórica, registra `ConsumedDate` y desactiva alertas activas (`Expiration` y `DietaryPreference`). |
+| `Consumed (1)` | `ConsumeAsync` | `Consumed (1)` | Idempotente (No-op en aplicación/dominio, botón oculto en UI) | Conserva la `ConsumedDate` histórica original sin sobrescrituras, duplicados ni errores si se invoca repetidamente. |
+| `Consumed (1)` / `Discarded (2)` | `UpdateAsync` / `Edit (UI Modal)` | — | Bloqueado en UI y backend | Según decisión técnica TP10 y defensa en profundidad, los ítems cerrados representan historial inmutable: en UI se oculta el botón de edición y en backend `PUT /api/app/pantry/{id}` lanza `BusinessException("SmartPantry:PantryItem:CannotEditClosedItem")`; solo admiten visualización o baja definitiva `DeleteAsync`. |
 | `Cualquiera` | `DeleteAsync` | `(Eliminado físicamente)` | Sí (solo propietario) | Requiere confirmación en cliente y validación `GetOwnedItemAsync` en backend. |
 
 ---

@@ -20,6 +20,7 @@ import { NgxDatatableModule } from '@swimlane/ngx-datatable';
 import {
   ListService,
   PagedResultDto,
+  PagedAndSortedResultRequestDto,
   LocalizationPipe,
   PermissionDirective,
   AutofocusDirective,
@@ -83,7 +84,7 @@ export class BookComponent {
     { skipCount: number; maxResultCount: number; sorting: string }
   >({
     params: () => this.listQuery(),
-    stream: ({ params }) => this.bookService.getList(params as any),
+    stream: ({ params }) => this.bookService.getList(params as PagedAndSortedResultRequestDto),
     defaultValue: { items: [], totalCount: 0 },
     injector: this.injector,
   });
@@ -93,7 +94,7 @@ export class BookComponent {
     { skipCount: number; maxResultCount: number; sorting: string }
   >({
     params: () => this.authorQuery(),
-    stream: ({ params }) => this.authorService.getList(params as any),
+    stream: ({ params }) => this.authorService.getList(params as PagedAndSortedResultRequestDto),
     defaultValue: { items: [], totalCount: 0 },
     injector: this.injector,
   });
