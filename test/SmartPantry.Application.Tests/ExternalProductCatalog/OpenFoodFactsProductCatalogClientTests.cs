@@ -7,7 +7,10 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using SmartPantry.OpenFoodFacts;
 using SmartPantry.Preferences;
@@ -20,7 +23,8 @@ public class OpenFoodFactsProductCatalogClientTests
 {
     private static OpenFoodFactsProductCatalogClient CreateClient(
         StubHttpMessageHandler handler,
-        OpenFoodFactsOptions? options = null)
+        OpenFoodFactsOptions? options = null,
+        IExternalApiCallLogger? callLogger = null)
     {
         var effectiveOptions = options ?? new OpenFoodFactsOptions
         {
@@ -35,7 +39,11 @@ public class OpenFoodFactsProductCatalogClientTests
             BaseAddress = new Uri(effectiveOptions.BaseUrl)
         };
 
-        return new OpenFoodFactsProductCatalogClient(httpClient, Options.Create(effectiveOptions));
+        return new OpenFoodFactsProductCatalogClient(
+            httpClient,
+            Options.Create(effectiveOptions),
+            callLogger ?? Substitute.For<IExternalApiCallLogger>(),
+            NullLogger<OpenFoodFactsProductCatalogClient>.Instance);
     }
 
     [Fact]
@@ -411,6 +419,112 @@ public class OpenFoodFactsProductCatalogClientTests
     public void Should_Validate_OpenFoodFacts_Absolute_Http_Uris(string uri, bool expectedValid)
     {
         OpenFoodFactsOptions.IsValidAbsoluteHttpUri(uri).ShouldBe(expectedValid);
+    }
+
+    [Fact]
+    public async Task Should_Log_Telemetry_For_BarcodeLookup_Found_And_NotFound()
+    {
+        var callLogger = Substitute.For<IExternalApiCallLogger>();
+        const string okPayload = """{"code":"7790895000997","status":"success","product":{"code":"7790895000997","product_name":"Galletitas"}}""";
+
+        var okClient = CreateClient(
+            new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(okPayload, Encoding.UTF8, "application/json")
+            })),
+            callLogger: callLogger);
+
+        var notFoundClient = CreateClient(
+            new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))),
+            callLogger: callLogger);
+
+        (await okClient.GetByBarcodeAsync("7790895000997")).ShouldNotBeNull();
+        (await notFoundClient.GetByBarcodeAsync("0000000000000")).ShouldBeNull();
+
+        await callLogger.Received(1).LogCallAsync(
+            ExternalApiConsts.Operations.BarcodeLookup,
+            ExternalApiConsts.Outcomes.Found,
+            200,
+            Arg.Is<int>(ms => ms >= 0),
+            13);
+
+        await callLogger.Received(1).LogCallAsync(
+            ExternalApiConsts.Operations.BarcodeLookup,
+            ExternalApiConsts.Outcomes.NotFound,
+            404,
+            Arg.Is<int>(ms => ms >= 0),
+            13);
+    }
+
+    [Fact]
+    public async Task Should_Log_Telemetry_For_TextSearch_Found_RateLimit_And_Timeout()
+    {
+        var callLogger = Substitute.For<IExternalApiCallLogger>();
+        const string searchPayload = """{"count":1,"hits":[{"code":"7791337601015","product_name":"Yogur"}]}""";
+
+        var okClient = CreateClient(
+            new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(searchPayload, Encoding.UTF8, "application/json")
+            })),
+            callLogger: callLogger);
+
+        var rateLimitedClient = CreateClient(
+            new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests))),
+            callLogger: callLogger);
+
+        var timeoutClient = CreateClient(
+            new StubHttpMessageHandler((_, _) => throw new TaskCanceledException("Simulated timeout")),
+            callLogger: callLogger);
+
+        var searchResult = await okClient.SearchByTextAsync("yogur", 0, 10);
+        searchResult.TotalCount.ShouldBe(1);
+
+        await Should.ThrowAsync<RateLimitExceededException>(() => rateLimitedClient.SearchByTextAsync("leche", 0, 10));
+        await Should.ThrowAsync<ServiceUnavailableException>(() => timeoutClient.SearchByTextAsync("arroz", 0, 10));
+
+        await callLogger.Received(1).LogCallAsync(
+            ExternalApiConsts.Operations.TextSearch,
+            ExternalApiConsts.Outcomes.Found,
+            200,
+            Arg.Is<int>(ms => ms >= 0),
+            5);
+
+        await callLogger.Received(1).LogCallAsync(
+            ExternalApiConsts.Operations.TextSearch,
+            ExternalApiConsts.Outcomes.RateLimitExceeded,
+            429,
+            Arg.Is<int>(ms => ms >= 0),
+            5);
+
+        await callLogger.Received(1).LogCallAsync(
+            ExternalApiConsts.Operations.TextSearch,
+            ExternalApiConsts.Outcomes.ServiceUnavailable,
+            null,
+            Arg.Is<int>(ms => ms >= 0),
+            5);
+    }
+
+    [Fact]
+    public async Task Should_Not_Mask_Response_When_Telemetry_Logger_Throws()
+    {
+        var callLogger = Substitute.For<IExternalApiCallLogger>();
+        callLogger
+            .LogCallAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int>(), Arg.Any<int>())
+            .Throws(new InvalidOperationException("DB unavailable"));
+
+        const string okPayload = """{"code":"7790895000997","status":"success","product":{"code":"7790895000997","product_name":"Galletitas"}}""";
+        var client = CreateClient(
+            new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(okPayload, Encoding.UTF8, "application/json")
+            })),
+            callLogger: callLogger);
+
+        var product = await client.GetByBarcodeAsync("7790895000997");
+
+        product.ShouldNotBeNull();
+        product.Barcode.ShouldBe("7790895000997");
     }
 
     private sealed class StubHttpMessageHandler : HttpMessageHandler

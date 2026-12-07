@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
 import { EMPTY, Subject, catchError, of, switchMap, tap } from 'rxjs';
@@ -70,6 +71,7 @@ type CatalogSearchRequest =
 export class CatalogComponent {
   private readonly externalCatalogService = inject(ExternalProductCatalogService);
   private readonly productService = inject(ProductService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly pageSize = CATALOG_PAGE_SIZE;
@@ -147,8 +149,8 @@ export class CatalogComponent {
               .getByBarcode({ barcode: request.barcode }, { skipHandleError: true })
               .pipe(
                 tap(res => this.handleBarcodeResponse(res.status, res.product ?? null)),
-                catchError(() => {
-                  this.handleNetworkError();
+                catchError((err: unknown) => {
+                  this.handleHttpError(err);
                   return of(null);
                 }),
               );
@@ -172,8 +174,8 @@ export class CatalogComponent {
                   res.results?.totalCount ?? 0,
                 ),
               ),
-              catchError(() => {
-                this.handleNetworkError();
+              catchError((err: unknown) => {
+                this.handleHttpError(err);
                 return of(null);
               }),
             );
@@ -514,10 +516,42 @@ export class CatalogComponent {
     this.handleNetworkError();
   }
 
+  private handleHttpError(err: unknown): void {
+    if (this.isRateLimitError(err)) {
+      this.products.set([]);
+      this.totalCount.set(0);
+      this.queryStatus.set(ExternalProductQueryStatus.RateLimitExceeded);
+      this.viewStatus.set('error');
+      return;
+    }
+
+    this.handleNetworkError();
+  }
+
+  private isRateLimitError(err: unknown): boolean {
+    if (typeof err !== 'object' || err === null) {
+      return false;
+    }
+
+    return (err as { status?: unknown }).status === 429;
+  }
+
   private handleNetworkError(): void {
     this.products.set([]);
     this.totalCount.set(0);
     this.queryStatus.set(null);
     this.viewStatus.set('error');
+  }
+
+  onAddToPantry(productId: string): void {
+    const trimmed = productId.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    this.isDetailModalOpen.set(false);
+    void this.router.navigate(['/pantry'], {
+      queryParams: { addProductId: trimmed },
+    });
   }
 }

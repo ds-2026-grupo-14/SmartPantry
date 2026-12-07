@@ -58,6 +58,7 @@ export class ProductDetailModalComponent {
 
   readonly visibleChange = output<boolean>();
   readonly saveProduct = output<SaveExternalProductDto>();
+  readonly addToPantry = output<string>();
 
   readonly modalOptions: NgbModalOptions = { size: 'lg', scrollable: true };
   readonly categoryOptions = SELECTABLE_ITEM_CATEGORIES;
@@ -142,6 +143,14 @@ export class ProductDetailModalComponent {
 
   onImageError(): void {
     this.imageLoadFailed.set(true);
+  }
+
+  onAddToPantry(): void {
+    const productId = normalizeOptionalText(this.product()?.internalProductId);
+    if (!productId || this.isSaving()) {
+      return;
+    }
+    this.addToPantry.emit(productId);
   }
 
   submitSave(): void {

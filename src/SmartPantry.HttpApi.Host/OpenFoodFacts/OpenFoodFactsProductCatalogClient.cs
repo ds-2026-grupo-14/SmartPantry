@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -7,6 +8,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SmartPantry.ExternalProductCatalog;
 using SmartPantry.Preferences;
@@ -33,13 +35,19 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
 
     private readonly HttpClient _httpClient;
     private readonly OpenFoodFactsOptions _options;
+    private readonly IExternalApiCallLogger _callLogger;
+    private readonly ILogger<OpenFoodFactsProductCatalogClient> _logger;
 
     public OpenFoodFactsProductCatalogClient(
         HttpClient httpClient,
-        IOptions<OpenFoodFactsOptions> options)
+        IOptions<OpenFoodFactsOptions> options,
+        IExternalApiCallLogger callLogger,
+        ILogger<OpenFoodFactsProductCatalogClient> logger)
     {
         _httpClient = httpClient;
         _options = options.Value;
+        _callLogger = callLogger;
+        _logger = logger;
     }
 
     public async Task<ExternalProductDto?> GetByBarcodeAsync(
@@ -56,8 +64,11 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         var url = $"api/v3/product/{Uri.EscapeDataString(normalizedBarcode)}?fields={fieldsQuery}";
 
         var jsonResult = await SendAndReadAsync<OpenFoodFactsResponse>(
+            ExternalApiConsts.Operations.BarcodeLookup,
+            normalizedBarcode.Length,
             ct => _httpClient.GetAsync(url, ct),
             allowNotFound: true,
+            isFoundPredicate: res => res is not null && !IsFailureStatus(res.Status) && res.Product is not null,
             cancellationToken);
 
         if (jsonResult is null || IsFailureStatus(jsonResult.Status) || jsonResult.Product is null)
@@ -79,6 +90,7 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             return new PagedResultDto<ExternalProductDto>(0, []);
         }
 
+        var trimmedQuery = query.Trim();
         var safeMaxResultCount = maxResultCount <= 0 ? 10 : maxResultCount;
         var safeSkipCount = skipCount < 0 ? 0 : skipCount;
         var page = (safeSkipCount / safeMaxResultCount) + 1;
@@ -91,15 +103,18 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
 
         var request = new OpenFoodFactsSearchRequest
         {
-            Query = query.Trim(),
+            Query = trimmedQuery,
             Page = page,
             PageSize = safeMaxResultCount,
             Fields = RequestedFields
         };
 
         var jsonResult = await SendAndReadAsync<OpenFoodFactsSearchResponse>(
+            ExternalApiConsts.Operations.TextSearch,
+            trimmedQuery.Length,
             ct => _httpClient.PostAsJsonAsync(searchUri, request, ct),
             allowNotFound: false,
+            isFoundPredicate: res => res?.Hits is not null && res.Hits.Count > 0,
             cancellationToken);
 
         if (jsonResult?.Hits is null || jsonResult.Hits.Count == 0)
@@ -125,61 +140,124 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         return new PagedResultDto<ExternalProductDto>(Math.Max(jsonResult.Count, items.Count), items);
     }
 
-    private static async Task<TResponse?> SendAndReadAsync<TResponse>(
+    private async Task<TResponse?> SendAndReadAsync<TResponse>(
+        string operationType,
+        int queryTermLength,
         Func<CancellationToken, Task<HttpResponseMessage>> sendAsync,
         bool allowNotFound,
+        Func<TResponse?, bool> isFoundPredicate,
         CancellationToken cancellationToken)
     {
+        var stopwatch = Stopwatch.StartNew();
+        var outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
+        int? httpStatusCode = null;
+        var shouldLog = true;
+
         try
         {
             using var response = await sendAsync(cancellationToken);
+            httpStatusCode = (int)response.StatusCode;
 
             if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound)
             {
+                outcomeStatus = ExternalApiConsts.Outcomes.NotFound;
                 return default;
             }
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
+                outcomeStatus = ExternalApiConsts.Outcomes.RateLimitExceeded;
                 throw new RateLimitExceededException();
             }
 
             if ((int)response.StatusCode >= 500)
             {
+                outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
                 throw new ServiceUnavailableException();
             }
 
             response.EnsureSuccessStatusCode();
 
-            return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
+            var parsed = await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
+            outcomeStatus = isFoundPredicate(parsed)
+                ? ExternalApiConsts.Outcomes.Found
+                : ExternalApiConsts.Outcomes.NotFound;
+
+            return parsed;
         }
         catch (RateLimitExceededException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.RateLimitExceeded;
             throw;
         }
         catch (ServiceUnavailableException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
             throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            shouldLog = false;
             throw;
         }
         catch (OperationCanceledException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
             throw new ServiceUnavailableException();
         }
         catch (HttpRequestException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
             throw new ServiceUnavailableException();
         }
         catch (JsonException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
             throw new ServiceUnavailableException();
         }
         catch (NotSupportedException)
         {
+            outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
             throw new ServiceUnavailableException();
+        }
+        finally
+        {
+            stopwatch.Stop();
+            if (shouldLog)
+            {
+                await SafeLogCallAsync(
+                    operationType,
+                    outcomeStatus,
+                    httpStatusCode,
+                    (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue),
+                    queryTermLength);
+            }
+        }
+    }
+
+    private async Task SafeLogCallAsync(
+        string operationType,
+        string outcomeStatus,
+        int? httpStatusCode,
+        int durationMs,
+        int queryTermLength)
+    {
+        try
+        {
+            await _callLogger.LogCallAsync(
+                operationType,
+                outcomeStatus,
+                httpStatusCode,
+                durationMs,
+                queryTermLength);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "No se pudo persistir la métrica de llamada externa ({OperationType}, {OutcomeStatus}).",
+                operationType,
+                outcomeStatus);
         }
     }
 

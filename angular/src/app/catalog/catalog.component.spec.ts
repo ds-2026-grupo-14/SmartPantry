@@ -13,6 +13,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormControl } from '@angular/forms';
 import { By } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { NgbModalOptions } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, of, throwError } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -1089,6 +1090,70 @@ describe('CatalogComponent (B1-T08)', () => {
     component.onManualModalVisibleChange(false);
     expect(component.isManualModalOpen()).toBe(false);
     expect(component.manualSaveError()).toBeNull();
+  });
+
+  it('should navigate to /pantry with addProductId query param when clicking Add to Pantry on a saved product', () => {
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const savedProduct: ExternalProductDto = {
+      barcode: '7790895000997',
+      name: 'Galletitas Dulces',
+      internalProductId: 'prod-saved-123',
+      dietaryEvaluation: {
+        verificationStatus: DietaryVerificationStatus.Compatible,
+        matchedTerms: [],
+      },
+    };
+
+    component.openDetail(savedProduct);
+    fixture.detectChanges();
+
+    const addBtn = fixture.nativeElement.querySelector(
+      '#catalog-add-to-pantry-btn',
+    ) as HTMLButtonElement | null;
+    expect(addBtn).not.toBeNull();
+
+    addBtn!.click();
+    fixture.detectChanges();
+
+    expect(component.isDetailModalOpen()).toBe(false);
+    expect(navigateSpy).toHaveBeenCalledWith(['/pantry'], {
+      queryParams: { addProductId: 'prod-saved-123' },
+    });
+  });
+
+  it('should map HTTP 429 from local rate limiter to RateLimitExceeded in both barcode and text search', () => {
+    externalCatalogServiceMock.getByBarcode.mockReturnValueOnce(
+      throwError(() => ({ status: 429, statusText: 'Too Many Requests' })),
+    );
+
+    component.barcodeForm.controls.barcode.setValue('7790895000997');
+    component.searchByBarcode();
+    fixture.detectChanges();
+
+    expect(component.viewStatus()).toBe('error');
+    expect(component.queryStatus()).toBe(ExternalProductQueryStatus.RateLimitExceeded);
+    expect(component.errorMessageKey()).toBe('::Catalog:RateLimitExceeded');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      '::Catalog:RateLimitExceeded',
+    );
+
+    component.selectMode('text');
+    externalCatalogServiceMock.search.mockReturnValueOnce(
+      throwError(() => ({ status: 429, statusText: 'Too Many Requests' })),
+    );
+
+    component.textForm.controls.query.setValue('milk');
+    component.searchByText();
+    fixture.detectChanges();
+
+    expect(component.viewStatus()).toBe('error');
+    expect(component.queryStatus()).toBe(ExternalProductQueryStatus.RateLimitExceeded);
+    expect(component.errorMessageKey()).toBe('::Catalog:RateLimitExceeded');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      '::Catalog:RateLimitExceeded',
+    );
   });
 });
 

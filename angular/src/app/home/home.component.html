@@ -72,6 +72,11 @@
           <p class="card-text text-muted flex-grow-1">
             {{ '::Home:PreferencesCardDescription' | abpLocalization }}
           </p>
+          @if (hasLoggedIn) {
+            <a routerLink="/preferences" class="btn btn-outline-warning mt-2">
+              {{ '::Home:GoToPreferences' | abpLocalization }} <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          }
         </div>
       </div>
     </div>

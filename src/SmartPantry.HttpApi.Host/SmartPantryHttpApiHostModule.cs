@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using SmartPantry.OpenFoodFacts;
 using SmartPantry.ExternalProductCatalog;
+using SmartPantry.RateLimiting;
 using SmartPantry.Workers;
 using Volo.Abp.BackgroundWorkers;
 using System.Linq;
@@ -133,6 +136,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
         ConfigureVirtualFileSystem(context);
         ConfigureCors(context, configuration);
         ConfigureOpenFoodFacts(context, configuration);
+        ConfigureRateLimiting(context, configuration);
     }
 
     private void ConfigureStudio(IHostEnvironment hostingEnvironment)
@@ -229,6 +233,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
                 options.SwaggerDoc("v1", new OpenApiInfo { Title = "SmartPantry API", Version = "v1" });
                 options.DocInclusionPredicate((docName, description) => true);
                 options.CustomSchemaIds(type => type.FullName);
+                options.OperationFilter<ExternalCatalogRateLimitSwaggerOperationFilter>();
 
                 options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
                 {
@@ -308,6 +313,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
         app.UseUnitOfWork();
         app.UseDynamicClaims();
         app.UseAuthorization();
+        app.UseRateLimiter();
 
         app.UseSwagger();
         app.UseAbpSwaggerUI(options =>
@@ -359,6 +365,31 @@ public class SmartPantryHttpApiHostModule : AbpModule
             client.DefaultRequestHeaders.UserAgent.Clear();
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent.Trim());
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+    }
+
+    private void ConfigureRateLimiting(ServiceConfigurationContext context, IConfiguration configuration)
+    {
+        var rateLimitSection = configuration.GetSection(ExternalCatalogRateLimitOptions.SectionName);
+        context.Services.Configure<ExternalCatalogRateLimitOptions>(rateLimitSection);
+
+        var rateLimitOptions = rateLimitSection.Get<ExternalCatalogRateLimitOptions>()
+            ?? new ExternalCatalogRateLimitOptions();
+
+        Serilog.Log.Information(
+            "ExternalCatalog RateLimiting configured: BarcodePermitLimit={BarcodePermitLimit}, TextSearchPermitLimit={TextSearchPermitLimit}, WindowSeconds={WindowSeconds}.",
+            rateLimitOptions.BarcodePermitLimit,
+            rateLimitOptions.TextSearchPermitLimit,
+            rateLimitOptions.WindowSeconds);
+
+        context.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = ExternalCatalogRateLimitPolicy.WriteRejectedResponseAsync;
+
+            options.AddPolicy(
+                ExternalCatalogRateLimitConsts.PolicyName,
+                httpContext => ExternalCatalogRateLimitPolicy.ResolvePartition(httpContext, rateLimitOptions));
         });
     }
 

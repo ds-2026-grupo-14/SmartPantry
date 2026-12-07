@@ -7,9 +7,16 @@ import {
   output,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { LocalizationPipe, RoutesService, authGuard, eLayoutType } from '@abp/ng.core';
+import {
+  LocalizationPipe,
+  RoutesService,
+  authGuard,
+  eLayoutType,
+  permissionGuard,
+} from '@abp/ng.core';
 import { APP_ROUTES } from './app.routes';
 import { APP_ROUTE_PROVIDER } from './route.provider';
+import { IntegrationMetricsComponent } from './admin/integration-metrics/integration-metrics.component';
 import { CatalogComponent } from './catalog/catalog.component';
 import { ProductDetailModalComponent } from './catalog/product-detail-modal/product-detail-modal.component';
 import { ExternalProductCatalogService, ExternalProductDto } from './proxy/external-product-catalog';
@@ -48,6 +55,7 @@ class MockProductDetailModalComponent {
   readonly saveError = input<string | null>(null);
   readonly visibleChange = output<boolean>();
   readonly saveProduct = output<SaveExternalProductDto>();
+  readonly addToPantry = output<string>();
 }
 
 describe('Catalog routing, sidebar menu, and shell component (B1-T06)', () => {
@@ -124,5 +132,43 @@ describe('Catalog routing, sidebar menu, and shell component (B1-T06)', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('h1')?.textContent?.trim()).toBe('::Catalog:Title');
     expect(element.querySelector('p')?.textContent?.trim()).toBe('::Catalog:Subtitle');
+  });
+
+  it('registers /admin/integration-metrics protected by authGuard and permissionGuard', async () => {
+    const metricsRoute = APP_ROUTES.find(route => route.path === 'admin/integration-metrics');
+
+    expect(metricsRoute).toBeDefined();
+    expect(metricsRoute?.canActivate).toContain(authGuard);
+    expect(metricsRoute?.canActivate).toContain(permissionGuard);
+    expect(metricsRoute?.data?.['requiredPolicy']).toBe('SmartPantry.IntegrationMetrics');
+
+    const loadedComponent = await metricsRoute?.loadComponent?.();
+    expect(loadedComponent).toBe(IntegrationMetricsComponent);
+  });
+
+  it('registers ::Menu:IntegrationMetrics sidebar entry restricted by SmartPantry.IntegrationMetrics', async () => {
+    const routesServiceMock = {
+      add: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: RoutesService, useValue: routesServiceMock },
+        ...APP_ROUTE_PROVIDER,
+      ],
+    });
+
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+
+    expect(routesServiceMock.add).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: '/admin/integration-metrics',
+          name: '::Menu:IntegrationMetrics',
+          requiredPolicy: 'SmartPantry.IntegrationMetrics',
+          layout: eLayoutType.application,
+        }),
+      ]),
+    );
   });
 });

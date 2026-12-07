@@ -151,30 +151,30 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 **Documentos rectores:** `docs/02_data_models_and_schemas.md` (§3.5), `docs/03_business_rules_and_workflows.md` (`BR-005`), `docs/04_api_contracts_and_integrations.md` (§2.5), `docs/05_coding_standards_and_patterns.md` (§5.2), `docs/06_security_and_auth.md` (§2, §4.2).
 
 ### Backlog Secuencial del Bloque 4
-- [ ] **B4-T01 — Agregado `ExternalApiCallLog` y Migración EF Core (`HU-05`, `BR-005`)**
+- [x] **B4-T01 — Agregado `ExternalApiCallLog` y Migración EF Core (`HU-05`, `BR-005`)**
   - **Acción:** Crear `ExternalApiConsts` y la entidad append-only `ExternalApiCallLog` (`OperationType`, `OutcomeStatus`, `HttpStatusCode`, `DurationMs`, `QueryTermLength`). Configurar `AppExternalApiCallLogs` y su índice cubriente `(CreationTime DESC, OperationType, OutcomeStatus)` en `SmartPantryDbContext.cs`, generando la migración `AddExternalApiCallLogs`.
-  - **Criterio de cierre:** Entidad y migración probadas verificando que jamás almacena tokens ni respuestas JSON completas.
+  - **Criterio de cierre:** Entidad y migración probadas verificando que jamás almacena tokens ni respuestas JSON completas. *(Verificado con 28/28 tests de dominio, 5/5 de aplicación, 26/26 de EF Core y migración `20261120215808_AddExternalApiCallLogs` aplicada en SQL Server).*
 
-- [ ] **B4-T02 — Instrumentación Transaccional de `OpenFoodFactsProductCatalogClient` (`BR-005`)**
+- [x] **B4-T02 — Instrumentación Transaccional de `OpenFoodFactsProductCatalogClient` (`BR-005`)**
   - **Acción:** Implementar `IExternalApiCallLogger` utilizando un `UnitOfWork` independiente (`requiresNew: true`) y `Stopwatch` en las llamadas externas para registrar duración, código HTTP y resultado incluso cuando la invocación arroja `RateLimitExceededException` o `ServiceUnavailableException`.
-  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout).
+  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout). *(Verificado para `BarcodeLookup` y `TextSearch` en `OpenFoodFactsProductCatalogClientTests` y `EfCoreExternalApiCallLoggerTests`).*
 
-- [ ] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
+- [x] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
   - **Acción:** Registrar el permiso `SmartPantryPermissions.IntegrationMetrics.Default` en `SmartPantryPermissionDefinitionProvider` (asignado por defecto al rol `admin`). Implementar `IntegrationMetricsAppService.GetSummaryAsync` (`GET /api/app/integration-metrics/summary`) calculando totales, tasa de error, excesos de cuota, latencia media/máxima y desglose por `OperationType`.
-  - **Criterio de cierre:** Tests en `IntegrationMetricsAppServiceTests.cs` verificando agregaciones exactas, rechazo `401` sin sesión y rechazo `403 Forbidden` para un usuario estándar sin rol `admin`.
+  - **Criterio de cierre:** Tests en `IntegrationMetricsAppServiceTests.cs` verificando agregaciones exactas, rechazo `401` sin sesión y rechazo `403 Forbidden` para un usuario estándar sin rol `admin`. *(Verificado con 33/33 tests EF Core y `DbMigrator` sembrando el permiso en SQL Server).*
 
-- [ ] **B4-T04 — Rate Limiting en `SmartPantryHttpApiHostModule` (`RNF Seguridad`)**
+- [x] **B4-T04 — Rate Limiting en `SmartPantryHttpApiHostModule` (`RNF Seguridad`)**
   - **Acción:** Configurar `Microsoft.AspNetCore.RateLimiting` (`ExternalCatalogPolicy` particionada por `CurrentUser.Id`: máx. 30 req/min código, 10 req/min búsqueda textual) protegiendo los endpoints de consulta externa contra abuso accidental o automatizado.
-  - **Criterio de cierre:** Respuesta controlada `429` verificada al superar el umbral configurado.
+  - **Criterio de cierre:** Respuesta controlada `429` verificada al superar el umbral configurado. *(Verificado con 44/44 tests de dominio y middleware `UseRateLimiter` activo para `/api/app/external-product-catalog/*`).*
 
-- [ ] **B4-T05 — Tablero Administrativo `IntegrationMetricsComponent` en Angular (`HU-05`)**
+- [x] **B4-T05 — Tablero Administrativo `IntegrationMetricsComponent` en Angular (`HU-05`)**
   - **Acción:** Agregar claves `::Menu:IntegrationMetrics` y `::Metrics:*` en `es.json`/`en.json`, generar `@proxy/integration-metrics`, configurar ruta `/admin/integration-metrics` protegida con `authGuard` + `permissionGuard` (`requiredPolicy: 'SmartPantry.IntegrationMetrics'`) y construir el tablero con tarjetas KPI, filtro de rango de fechas, tabla por operación y estados `loading`/`error`/`empty`/`results` + tests en `integration-metrics.component.spec.ts`.
-  - **Criterio de cierre:** Ítem de menú visible únicamente para administradores y bloqueado para usuarios estándar.
+  - **Criterio de cierre:** Ítem de menú visible únicamente para administradores y bloqueado para usuarios estándar. *(Verificado con 19/19 tests en Vitest y `yarn build` en verde).*
 
-- [ ] **B4-T06 — Configuración de `CodeCoverage.runsettings` y Auditoría de Meta $\ge 70\%$ (`RNF Calidad`)**
+- [x] **B4-T06 — Configuración de `CodeCoverage.runsettings` y Auditoría de Meta $\ge 70\%$ (`RNF Calidad`)**
   - **Acción:** Crear `CodeCoverage.runsettings` en la raíz incluyendo `SmartPantry.Domain` y `SmartPantry.Application` y excluyendo DTOs, migraciones, mappers generados, workers de infraestructura pura y clases `*Module.cs`. Ejecutar recolección Cobertura XML y reforzar tests unitarios donde sea necesario hasta superar holgadamente el **70% de líneas ejecutables**.
-  - **Criterio de cierre:** Informe Cobertura XML verificado con `100 * lines-covered / lines-valid >= 70%`.
+  - **Criterio de cierre:** Informe Cobertura XML verificado con `100 * lines-covered / lines-valid >= 70%`. *(Verificado sobre los 4 bloques integrados: **95,93%** — `1085 / 1131` líneas ejecutables).*
 
-- [ ] **B4-T07 — Costura Final entre Bloques y Actualización de `README.md` de Entrega**
+- [x] **B4-T07 — Costura Final entre Bloques y Actualización de `README.md` de Entrega**
   - **Acción:** Con los Bloques 1, 2 y 3 integrados en `main`, conectar el enlace directo *"Agregar a mi despensa"* desde el detalle de `/catalog` hacia `/pantry?addProductId=<id>`, verificar la visualización de `<app-dietary-alert>` en `/catalog` y actualizar `README.md` con instrucciones reales de configuración, variables `OpenFoodFacts`, migraciones, ejecución y comando de cobertura.
-  - **Criterio de cierre:** Suite completa backend + frontend en verde en CI y recorridos E2E manuales de las 6 Historias de Usuario (`HU-01` a `HU-06`) validados.
+  - **Criterio de cierre:** Suite completa backend + frontend en verde en CI y recorridos E2E manuales de las 6 Historias de Usuario (`HU-01` a `HU-06`) validados. *(Conectados `SearchByTextAsync` en telemetría, `/catalog` → `/pantry?addProductId=<id>`, `<app-dietary-alert>` en detalle, acceso a `/preferences` en portada y `README.md` actualizado).*

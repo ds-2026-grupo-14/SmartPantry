@@ -261,7 +261,18 @@
       {{ '::Catalog:Close' | abpLocalization }}
     </button>
 
-    @if (canSaveProduct()) {
+    @if (isAlreadySaved()) {
+      <button
+        id="catalog-add-to-pantry-btn"
+        type="button"
+        class="btn btn-success"
+        (click)="onAddToPantry()"
+        [disabled]="isSaving()"
+      >
+        <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>
+        {{ '::Catalog:AddToPantry' | abpLocalization }}
+      </button>
+    } @else if (canSaveProduct()) {
       <button
         type="button"
         class="btn btn-primary"

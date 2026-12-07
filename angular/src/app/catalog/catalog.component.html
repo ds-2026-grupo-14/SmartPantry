@@ -30,14 +30,24 @@
       class="alert alert-success alert-dismissible fade show d-flex align-items-center justify-content-between gap-2 mb-0"
       role="status"
     >
-      <div>
-        <i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
         <span>
           {{
             '::Catalog:ManualModal:SuccessBanner'
               | abpLocalization : (created.name ?? '') : (created.barcode ?? '')
           }}
         </span>
+        @if (created.id) {
+          <button
+            id="catalog-manual-add-to-pantry-btn"
+            type="button"
+            class="btn btn-success btn-sm"
+            (click)="onAddToPantry(created.id)"
+          >
+            <i class="fa-solid fa-box-open me-1" aria-hidden="true"></i>{{ '::Catalog:AddToPantry' | abpLocalization }}
+          </button>
+        }
       </div>
       <button
         type="button"
@@ -351,6 +361,7 @@
   [saveError]="saveError()"
   (visibleChange)="onDetailModalVisibleChange($event)"
   (saveProduct)="onSaveProduct($event)"
+  (addToPantry)="onAddToPantry($event)"
 />
 
 <app-manual-product-modal
