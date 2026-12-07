@@ -1,6 +1,6 @@
 using System;
 
-namespace SmartPantry.ExternalProductCatalog;
+namespace SmartPantry.RateLimiting;
 
 public readonly record struct ExternalCatalogRateLimitDecision(
     bool IsRateLimited,

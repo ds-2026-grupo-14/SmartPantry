@@ -1,5 +1,4 @@
 using Microsoft.OpenApi;
-using SmartPantry.ExternalProductCatalog;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace SmartPantry.RateLimiting;

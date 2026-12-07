@@ -127,8 +127,18 @@ export class IntegrationMetricsComponent {
     this.triggerLoad({ fromUtc, toUtc });
   }
 
-  retry(): void {
+  refresh(): void {
+    const preset = this.activePreset();
+    if (preset !== 'custom') {
+      this.selectPreset(preset);
+      return;
+    }
+
     this.triggerLoad(this.lastQuery);
+  }
+
+  retry(): void {
+    this.refresh();
   }
 
   operationLabelKey(operationType: string | undefined): string {

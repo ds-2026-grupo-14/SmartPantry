@@ -202,6 +202,18 @@ classDiagram
             +ExternalApiCallLog(id : Guid, operationType : String, outcomeStatus : String, httpStatusCode : Nullable~Int32~, durationMs : Int32, queryTermLength : Int32)
         }
 
+        class IExternalApiCallLogger {
+            <<interface>>
+            +LogCallAsync(operationType : String, outcomeStatus : String, httpStatusCode : Nullable~Int32~, durationMs : Int32, queryTermLength : Int32, cancellationToken : CancellationToken) Task
+        }
+
+        class ExternalApiCallLogger {
+            -_callLogRepository : IRepository~ExternalApiCallLog~
+            -_unitOfWorkManager : IUnitOfWorkManager
+            -_guidGenerator : IGuidGenerator
+            +LogCallAsync(operationType : String, outcomeStatus : String, httpStatusCode : Nullable~Int32~, durationMs : Int32, queryTermLength : Int32, cancellationToken : CancellationToken) Task
+        }
+
         class PantryExpirationManager {
             -_pantryItemRepository : IRepository~PantryItem~
             -_productRepository : IRepository~Product~
@@ -313,6 +325,18 @@ classDiagram
             +Allergens : Nullable~String~
         }
 
+        class GetIntegrationMetricsInput {
+            +FromUtc : Nullable~DateTime~
+            +ToUtc : Nullable~DateTime~
+        }
+
+        class OperationMetricSummaryDto {
+            +OperationType : String
+            +TotalCalls : Int32
+            +ErrorRatePercent : Double
+            +AverageDurationMs : Double
+        }
+
         class IntegrationMetricsSummaryDto {
             +FromUtc : DateTime
             +ToUtc : DateTime
@@ -323,6 +347,7 @@ classDiagram
             +ServiceUnavailableCalls : Int32
             +AverageDurationMs : Double
             +MaxDurationMs : Int32
+            +ByOperation : List~OperationMetricSummaryDto~
         }
 
         class IExternalProductCatalogAppService {
@@ -360,7 +385,7 @@ classDiagram
 
         class IIntegrationMetricsAppService {
             <<interface>>
-            +GetSummaryAsync(fromUtc : Nullable~DateTime~, toUtc : Nullable~DateTime~) Task~IntegrationMetricsSummaryDto~
+            +GetSummaryAsync(input : GetIntegrationMetricsInput) Task~IntegrationMetricsSummaryDto~
         }
     }
 
@@ -417,7 +442,7 @@ classDiagram
 
         class IntegrationMetricsAppService {
             -_callLogRepository : IRepository~ExternalApiCallLog~
-            +GetSummaryAsync(fromUtc : Nullable~DateTime~, toUtc : Nullable~DateTime~) Task~IntegrationMetricsSummaryDto~
+            +GetSummaryAsync(input : GetIntegrationMetricsInput) Task~IntegrationMetricsSummaryDto~
         }
 
         class ExpirationWarningWorker {
@@ -447,7 +472,7 @@ classDiagram
 
         class OpenFoodFactsProductCatalogClient {
             -_httpClient : HttpClient
-            -_callLogRepository : IRepository~ExternalApiCallLog~
+            -_callLogger : IExternalApiCallLogger
             +GetByBarcodeAsync(barcode : String) Task~ExternalProductDto~
             +SearchByTextAsync(query : String, skipCount : Int32, maxResultCount : Int32) Task~PagedExternalProducts~
         }
@@ -476,6 +501,7 @@ classDiagram
     IDietaryPreferenceAppService <|.. DietaryPreferenceAppService
     IIntegrationMetricsAppService <|.. IntegrationMetricsAppService
     IExternalProductCatalogClient <|.. OpenFoodFactsProductCatalogClient
+    IExternalApiCallLogger <|.. ExternalApiCallLogger
 
     %% Composiciones, Asociaciones y Multiplicidades del Modelo de Dominio
     IdentityUser "1" *-- "0..1" UserDietaryPreference : dietaryPreference
@@ -522,7 +548,8 @@ classDiagram
 
     %% Infraestructura de Persistencia y Cliente HTTP Externo
     OpenFoodFactsProductCatalogClient --> "1" OpenFoodFactsOptions : options
-    OpenFoodFactsProductCatalogClient ..> ExternalApiCallLog : logsTelemetry
+    OpenFoodFactsProductCatalogClient --> "1" IExternalApiCallLogger : callLogger
+    ExternalApiCallLogger ..> ExternalApiCallLog : persistsInNewUow
     SmartPantryDbContext o-- "0..*" Product : AppProducts
     SmartPantryDbContext o-- "0..*" PantryItem : AppPantryItems
     SmartPantryDbContext o-- "0..*" PantryItemWarning : AppPantryItemWarnings

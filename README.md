@@ -134,7 +134,7 @@ El archivo [`CodeCoverage.runsettings`](./CodeCoverage.runsettings) incluye excl
 dotnet test ./SmartPantry.slnx --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura"
 ```
 El reporte XML consolidado queda en `TestResults/<guid>/*.cobertura.xml` y se verifica con:
-`100 * lines-covered / lines-valid >= 70.0%` (cobertura verificada del proyecto integrado: **96,02%** — `1109 / 1155` líneas ejecutables).
+`100 * lines-covered / lines-valid >= 70.0%` (cobertura verificada del proyecto integrado: **95,93%** — `1085 / 1131` líneas ejecutables).
 
 ### 3. Frontend (Angular 22 — Vitest + Build de Producción)
 ```powershell

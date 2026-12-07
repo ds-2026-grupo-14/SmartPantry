@@ -1,5 +1,3 @@
-using SmartPantry.ExternalProductCatalog;
-
 namespace SmartPantry.RateLimiting;
 
 public class ExternalCatalogRateLimitOptions

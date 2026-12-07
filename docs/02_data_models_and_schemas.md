@@ -109,8 +109,8 @@ erDiagram
 ## 3. Definición Exhaustiva de Tablas y Entidades
 
 > **Nota sobre trazabilidad de migraciones y compatibilidad 100% hacia atrás:**
-> 1. En la columna *Estado Esquema*, `ACTIVO` indica tablas, columnas e índices ya creados en las migraciones vigentes (`20260902214828_Initial`, `20260911143729_AddProduct`, `20261002225523_AddPantryItemsAndWarnings`, `20261021224800_AddPantryItemQuantityAndUnit`, `20261111222017_AddProductNutritionalDetails`, `20261123224824_AddUserDietaryPreferences`, `20261205233850_AddPantryItemNotesConsumedDateAndIndexes`). **Ninguna columna ni índice existente se renombra ni cambia de tipo.**
-> 2. `MIGRACIÓN PENDIENTE` indica extensiones planificadas aún no migradas (Bloque 4).
+> 1. En la columna *Estado Esquema*, `ACTIVO` indica tablas, columnas e índices ya creados en las migraciones vigentes (`20260902214828_Initial`, `20260911143729_AddProduct`, `20261002225523_AddPantryItemsAndWarnings`, `20261021224800_AddPantryItemQuantityAndUnit`, `20261111222017_AddProductNutritionalDetails`, `20261120215808_AddExternalApiCallLogs`, `20261123224824_AddUserDietaryPreferences`, `20261205233850_AddPantryItemNotesConsumedDateAndIndexes`). **Ninguna columna ni índice existente se renombra ni cambia de tipo.**
+> 2. Todas las tablas y migraciones planificadas de los Bloques 1 a 4 se encuentran activas en `SmartPantryDbContext`.
 > 3. Las reglas de rango (`CHECK` lógicos en tabla) se aplican en constructores/métodos de dominio C# tal como en las migraciones actuales.
 > 4. Las tablas de plantilla `AppAuthors` y `AppBooks` creadas en `20260902214828_Initial` permanecen intactas en `SmartPantryDbContext` para no romper el historial de migraciones ni los tests base de infraestructura.
 
@@ -224,16 +224,16 @@ erDiagram
 
 | Columna (SQL / C#) | Propiedad JSON | Tipo SQL Server | Tipo C# | Null | Default / Constraint | Estado Esquema |
 |---|---|---|---|---|---|---|
-| `Id` | `id` | `uniqueidentifier` | `Guid` | `NOT NULL` | `PK_AppExternalApiCallLogs` | `MIGRACIÓN PENDIENTE` |
-| `OperationType` | `operationType` | `nvarchar(32)` | `string` | `NOT NULL` | `CHECK (OperationType IN ('BarcodeLookup', 'TextSearch'))` | `MIGRACIÓN PENDIENTE` |
-| `OutcomeStatus` | `outcomeStatus` | `nvarchar(32)` | `string` | `NOT NULL` | `'Found'`, `'NotFound'`, `'RateLimitExceeded'`, `'ServiceUnavailable'` | `MIGRACIÓN PENDIENTE` |
-| `HttpStatusCode` | `httpStatusCode` | `int` | `int?` | `NULL` | Código HTTP devuelto por Open Food Facts (`200`, `404`, `429`, `503` o `NULL` en falla de red/timeout) | `MIGRACIÓN PENDIENTE` |
-| `DurationMs` | `durationMs` | `int` | `int` | `NOT NULL` | `CHECK (DurationMs >= 0)` — Tiempo medido con `Stopwatch` | `MIGRACIÓN PENDIENTE` |
-| `QueryTermLength` | `queryTermLength` | `int` | `int` | `NOT NULL` | `CHECK (QueryTermLength >= 0)` — Longitud de la consulta (sin guardar secretos ni payload completo) | `MIGRACIÓN PENDIENTE` |
-| `CreationTime` | `creationTime` | `datetime2` | `DateTime` | `NOT NULL` | Timestamp UTC exacto del evento | `MIGRACIÓN PENDIENTE` |
-| `CreatorId` | `creatorId` | `uniqueidentifier` | `Guid?` | `NULL` | Usuario autenticado que originó la búsqueda | `MIGRACIÓN PENDIENTE` |
-| `ExtraProperties` | `extraProperties` | `nvarchar(max)` | `ExtraPropertyDictionary` | `NOT NULL` | JSON extensible de ABP | `MIGRACIÓN PENDIENTE` |
-| `ConcurrencyStamp` | `concurrencyStamp` | `nvarchar(40)` | `string` | `NOT NULL` | Token estándar de agregado ABP | `MIGRACIÓN PENDIENTE` |
+| `Id` | `id` | `uniqueidentifier` | `Guid` | `NOT NULL` | `PK_AppExternalApiCallLogs` | `ACTIVO` |
+| `OperationType` | `operationType` | `nvarchar(32)` | `string` | `NOT NULL` | `CHECK (OperationType IN ('BarcodeLookup', 'TextSearch'))` | `ACTIVO` |
+| `OutcomeStatus` | `outcomeStatus` | `nvarchar(32)` | `string` | `NOT NULL` | `'Found'`, `'NotFound'`, `'RateLimitExceeded'`, `'ServiceUnavailable'` | `ACTIVO` |
+| `HttpStatusCode` | `httpStatusCode` | `int` | `int?` | `NULL` | Código HTTP devuelto por Open Food Facts (`200`, `404`, `429`, `503` o `NULL` en falla de red/timeout) | `ACTIVO` |
+| `DurationMs` | `durationMs` | `int` | `int` | `NOT NULL` | `CHECK (DurationMs >= 0)` — Tiempo medido con `Stopwatch` | `ACTIVO` |
+| `QueryTermLength` | `queryTermLength` | `int` | `int` | `NOT NULL` | `CHECK (QueryTermLength >= 0)` — Longitud de la consulta (sin guardar secretos ni payload completo) | `ACTIVO` |
+| `CreationTime` | `creationTime` | `datetime2` | `DateTime` | `NOT NULL` | Timestamp del evento poblado por `IAuditPropertySetter` | `ACTIVO` |
+| `CreatorId` | `creatorId` | `uniqueidentifier` | `Guid?` | `NULL` | Usuario autenticado que originó la búsqueda | `ACTIVO` |
+| `ExtraProperties` | `extraProperties` | `nvarchar(max)` | `ExtraPropertyDictionary` | `NOT NULL` | JSON extensible de ABP | `ACTIVO` |
+| `ConcurrencyStamp` | `concurrencyStamp` | `nvarchar(40)` | `string` | `NOT NULL` | Token estándar de agregado ABP | `ACTIVO` |
 
 **Índices de `AppExternalApiCallLogs`:**
 - `PK_AppExternalApiCallLogs (Id)` — Clustered Index primario.

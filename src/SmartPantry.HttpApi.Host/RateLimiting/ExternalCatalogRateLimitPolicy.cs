@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.RateLimiting;
@@ -6,8 +7,9 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
-using SmartPantry.ExternalProductCatalog;
+using SmartPantry.Localization;
 using Volo.Abp.Security.Claims;
 
 namespace SmartPantry.RateLimiting;
@@ -57,10 +59,16 @@ public static class ExternalCatalogRateLimitPolicy
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {
             context.HttpContext.Response.Headers.RetryAfter =
-                Math.Ceiling(retryAfter.TotalSeconds).ToString("0");
+                Math.Ceiling(retryAfter.TotalSeconds).ToString("0", CultureInfo.InvariantCulture);
         }
 
-        var logger = context.HttpContext.RequestServices.GetService<ILogger<ExternalCatalogRateLimitOptions>>();
+        var localizer = context.HttpContext.RequestServices?.GetService<IStringLocalizer<SmartPantryResource>>();
+        var localizedMessage = localizer?[ExternalCatalogRateLimitConsts.RateLimitExceededErrorCode];
+        var message = localizedMessage != null && !localizedMessage.ResourceNotFound
+            ? localizedMessage.Value
+            : "External catalog rate limit exceeded. Please try again in a few seconds.";
+
+        var logger = context.HttpContext.RequestServices?.GetService<ILogger<ExternalCatalogRateLimitOptions>>();
         logger?.LogWarning(
             "Rate limit exceeded (429) for path {Path}.",
             context.HttpContext.Request.Path.Value);
@@ -70,8 +78,8 @@ public static class ExternalCatalogRateLimitPolicy
             {
                 error = new
                 {
-                    code = "SmartPantry:ExternalCatalog:RateLimitExceeded",
-                    message = "Se superó el límite de consultas al catálogo externo. Intente nuevamente en unos segundos."
+                    code = ExternalCatalogRateLimitConsts.RateLimitExceededErrorCode,
+                    message
                 }
             },
             cancellationToken);

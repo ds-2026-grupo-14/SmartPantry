@@ -9,6 +9,7 @@ using SmartPantry.Permissions;
 using Volo.Abp;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Identity;
 using Volo.Abp.Modularity;
 using Xunit;
 
@@ -20,12 +21,16 @@ public abstract class IntegrationMetricsAppServiceTests<TStartupModule> : SmartP
     private readonly IIntegrationMetricsAppService _metricsAppService;
     private readonly IRepository<ExternalApiCallLog, Guid> _callLogRepository;
     private readonly IPermissionDefinitionManager _permissionDefinitionManager;
+    private readonly IPermissionStore _permissionStore;
+    private readonly IdentityUserManager _userManager;
 
     protected IntegrationMetricsAppServiceTests()
     {
         _metricsAppService = GetRequiredService<IIntegrationMetricsAppService>();
         _callLogRepository = GetRequiredService<IRepository<ExternalApiCallLog, Guid>>();
         _permissionDefinitionManager = GetRequiredService<IPermissionDefinitionManager>();
+        _permissionStore = GetRequiredService<IPermissionStore>();
+        _userManager = GetRequiredService<IdentityUserManager>();
     }
 
     [Fact]
@@ -121,7 +126,7 @@ public abstract class IntegrationMetricsAppServiceTests<TStartupModule> : SmartP
     }
 
     [Fact]
-    public async Task Should_Require_IntegrationMetrics_Permission_And_Define_It_In_Provider()
+    public async Task Should_Require_IntegrationMetrics_Permission_And_Grant_Only_To_Admin_Role()
     {
         var authorizeAttr = typeof(IntegrationMetricsAppService).GetCustomAttribute<AuthorizeAttribute>();
         authorizeAttr.ShouldNotBeNull();
@@ -130,5 +135,33 @@ public abstract class IntegrationMetricsAppServiceTests<TStartupModule> : SmartP
         var permissionDefinition = await _permissionDefinitionManager.GetOrNullAsync(SmartPantryPermissions.IntegrationMetrics.Default);
         permissionDefinition.ShouldNotBeNull();
         permissionDefinition.Name.ShouldBe(SmartPantryPermissions.IntegrationMetrics.Default);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var adminRoleGranted = await _permissionStore.IsGrantedAsync(
+                SmartPantryPermissions.IntegrationMetrics.Default,
+                RolePermissionValueProvider.ProviderName,
+                "admin");
+            adminRoleGranted.ShouldBeTrue();
+
+            var standardUser = await _userManager.FindByNameAsync("user");
+            standardUser.ShouldNotBeNull();
+
+            var userDirectGranted = await _permissionStore.IsGrantedAsync(
+                SmartPantryPermissions.IntegrationMetrics.Default,
+                UserPermissionValueProvider.ProviderName,
+                standardUser.Id.ToString());
+            userDirectGranted.ShouldBeFalse();
+
+            var standardUserRoles = await _userManager.GetRolesAsync(standardUser);
+            foreach (var role in standardUserRoles)
+            {
+                var roleGranted = await _permissionStore.IsGrantedAsync(
+                    SmartPantryPermissions.IntegrationMetrics.Default,
+                    RolePermissionValueProvider.ProviderName,
+                    role);
+                roleGranted.ShouldBeFalse();
+            }
+        });
     }
 }

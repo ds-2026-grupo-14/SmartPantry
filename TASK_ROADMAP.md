@@ -157,7 +157,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 
 - [x] **B4-T02 — Instrumentación Transaccional de `OpenFoodFactsProductCatalogClient` (`BR-005`)**
   - **Acción:** Implementar `IExternalApiCallLogger` utilizando un `UnitOfWork` independiente (`requiresNew: true`) y `Stopwatch` en las llamadas externas para registrar duración, código HTTP y resultado incluso cuando la invocación arroja `RateLimitExceededException` o `ServiceUnavailableException`.
-  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout). *(Verificado con 34/34 tests de dominio y 28/28 de EF Core; pendiente instrumentar `SearchByTextAsync` en B4-T07 al integrarse Bloque 1).*
+  - **Criterio de cierre:** Pruebas unitarias comprobando registro de telemetría tanto en respuestas exitosas (`200`/`404`) como en fallas (`429`/`503`/timeout). *(Verificado para `BarcodeLookup` y `TextSearch` en `OpenFoodFactsProductCatalogClientTests` y `EfCoreExternalApiCallLoggerTests`).*
 
 - [x] **B4-T03 — Permiso RBAC `SmartPantry.IntegrationMetrics` e `IntegrationMetricsAppService` (`HU-05`)**
   - **Acción:** Registrar el permiso `SmartPantryPermissions.IntegrationMetrics.Default` en `SmartPantryPermissionDefinitionProvider` (asignado por defecto al rol `admin`). Implementar `IntegrationMetricsAppService.GetSummaryAsync` (`GET /api/app/integration-metrics/summary`) calculando totales, tasa de error, excesos de cuota, latencia media/máxima y desglose por `OperationType`.
@@ -173,7 +173,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
 
 - [x] **B4-T06 — Configuración de `CodeCoverage.runsettings` y Auditoría de Meta $\ge 70\%$ (`RNF Calidad`)**
   - **Acción:** Crear `CodeCoverage.runsettings` en la raíz incluyendo `SmartPantry.Domain` y `SmartPantry.Application` y excluyendo DTOs, migraciones, mappers generados, workers de infraestructura pura y clases `*Module.cs`. Ejecutar recolección Cobertura XML y reforzar tests unitarios donde sea necesario hasta superar holgadamente el **70% de líneas ejecutables**.
-  - **Criterio de cierre:** Informe Cobertura XML verificado con `100 * lines-covered / lines-valid >= 70%`. *(Verificado sobre los 4 bloques integrados: **96,02%** — `1109 / 1155` líneas ejecutables).*
+  - **Criterio de cierre:** Informe Cobertura XML verificado con `100 * lines-covered / lines-valid >= 70%`. *(Verificado sobre los 4 bloques integrados: **95,93%** — `1085 / 1131` líneas ejecutables).*
 
 - [x] **B4-T07 — Costura Final entre Bloques y Actualización de `README.md` de Entrega**
   - **Acción:** Con los Bloques 1, 2 y 3 integrados en `main`, conectar el enlace directo *"Agregar a mi despensa"* desde el detalle de `/catalog` hacia `/pantry?addProductId=<id>`, verificar la visualización de `<app-dietary-alert>` en `/catalog` y actualizar `README.md` con instrucciones reales de configuración, variables `OpenFoodFacts`, migraciones, ejecución y comando de cobertura.

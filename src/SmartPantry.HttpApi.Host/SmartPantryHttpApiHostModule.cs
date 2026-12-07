@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -387,9 +386,6 @@ public class SmartPantryHttpApiHostModule : AbpModule
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = ExternalCatalogRateLimitPolicy.WriteRejectedResponseAsync;
-
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
-                httpContext => ExternalCatalogRateLimitPolicy.ResolvePartition(httpContext, rateLimitOptions));
 
             options.AddPolicy(
                 ExternalCatalogRateLimitConsts.PolicyName,

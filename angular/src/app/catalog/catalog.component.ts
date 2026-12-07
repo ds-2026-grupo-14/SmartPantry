@@ -149,8 +149,8 @@ export class CatalogComponent {
               .getByBarcode({ barcode: request.barcode }, { skipHandleError: true })
               .pipe(
                 tap(res => this.handleBarcodeResponse(res.status, res.product ?? null)),
-                catchError(() => {
-                  this.handleNetworkError();
+                catchError((err: unknown) => {
+                  this.handleHttpError(err);
                   return of(null);
                 }),
               );
@@ -174,8 +174,8 @@ export class CatalogComponent {
                   res.results?.totalCount ?? 0,
                 ),
               ),
-              catchError(() => {
-                this.handleNetworkError();
+              catchError((err: unknown) => {
+                this.handleHttpError(err);
                 return of(null);
               }),
             );
@@ -514,6 +514,26 @@ export class CatalogComponent {
     }
 
     this.handleNetworkError();
+  }
+
+  private handleHttpError(err: unknown): void {
+    if (this.isRateLimitError(err)) {
+      this.products.set([]);
+      this.totalCount.set(0);
+      this.queryStatus.set(ExternalProductQueryStatus.RateLimitExceeded);
+      this.viewStatus.set('error');
+      return;
+    }
+
+    this.handleNetworkError();
+  }
+
+  private isRateLimitError(err: unknown): boolean {
+    if (typeof err !== 'object' || err === null) {
+      return false;
+    }
+
+    return (err as { status?: unknown }).status === 429;
   }
 
   private handleNetworkError(): void {

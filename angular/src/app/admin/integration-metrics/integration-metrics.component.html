@@ -9,7 +9,7 @@
       type="button"
       class="btn btn-outline-primary btn-sm"
       [disabled]="viewStatus() === 'loading'"
-      (click)="retry()"
+      (click)="refresh()"
     >
       <i class="fa fa-sync-alt me-1" aria-hidden="true"></i>
       {{ '::Metrics:Refresh' | abpLocalization }}

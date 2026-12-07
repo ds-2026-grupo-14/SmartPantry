@@ -172,4 +172,58 @@ describe('IntegrationMetricsComponent', () => {
     expect(metricsServiceMock.getSummary).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('::Metrics:Validation:InvalidRange');
   });
+
+  it('should recalculate preset window when refresh() is called in preset mode', () => {
+    vi.useFakeTimers();
+    try {
+      metricsServiceMock.getSummary.mockReturnValue(of(sampleSummary));
+      metricsServiceMock.getSummary.mockClear();
+
+      vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+      component.selectPreset('24h');
+      const firstInput = metricsServiceMock.getSummary.mock.calls[0][0] as {
+        fromUtc?: string;
+        toUtc?: string;
+      };
+
+      vi.setSystemTime(new Date('2026-12-07T12:05:00.000Z'));
+      component.refresh();
+      const secondInput = metricsServiceMock.getSummary.mock.calls[1][0] as {
+        fromUtc?: string;
+        toUtc?: string;
+      };
+
+      expect(component.activePreset()).toBe('24h');
+      expect(firstInput.toUtc).toBe('2026-12-07T12:00:00.000Z');
+      expect(secondInput.toUtc).toBe('2026-12-07T12:05:00.000Z');
+      expect(secondInput.fromUtc).toBe('2026-12-06T12:05:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should reuse lastQuery when refresh() is called in custom range mode', () => {
+    vi.useFakeTimers();
+    try {
+      metricsServiceMock.getSummary.mockReturnValue(of(sampleSummary));
+      metricsServiceMock.getSummary.mockClear();
+
+      vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+      component.filterForm.setValue({
+        fromDate: '2026-11-01',
+        toDate: '2026-11-30',
+      });
+      component.applyCustomRange();
+      const customInput = metricsServiceMock.getSummary.mock.calls[0][0];
+
+      vi.setSystemTime(new Date('2026-12-07T12:15:00.000Z'));
+      component.refresh();
+      const refreshedInput = metricsServiceMock.getSummary.mock.calls[1][0];
+
+      expect(component.activePreset()).toBe('custom');
+      expect(refreshedInput).toEqual(customInput);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

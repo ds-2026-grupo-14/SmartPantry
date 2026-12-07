@@ -375,7 +375,7 @@ Elimina físicamente el ítem propio y sus advertencias asociadas (**RF-11**).
 
 #### `GET /api/app/integration-metrics/summary`
 Devuelve indicadores agregados de uso, tiempos de respuesta y errores de Open Food Facts en una ventana temporal (**HU-05, BR-005**).
-- **Estado:** Por implementar.
+- **Estado:** Implementado en backend y frontend.
 - **Permiso requerido:** `[Authorize(SmartPantryPermissions.IntegrationMetrics.Default)]` (exclusivo rol `admin`).
 - **Query Parameters:**
   - `fromUtc` (`DateTime?`, opcional, default `UtcNow - 7 days`).
