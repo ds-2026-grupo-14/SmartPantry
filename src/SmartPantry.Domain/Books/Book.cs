@@ -5,7 +5,7 @@ namespace SmartPantry.Books;
 
 public class Book : AuditedAggregateRoot<Guid>
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 
     public Guid AuthorId { get; set; }
 

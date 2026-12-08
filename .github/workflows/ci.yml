@@ -13,7 +13,66 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore ./SmartPantry.slnx
       - run: dotnet build ./SmartPantry.slnx --configuration Release --no-restore
-      - run: dotnet test ./SmartPantry.slnx --configuration Release --no-build
+      - run: >-
+          dotnet test ./SmartPantry.slnx
+          --configuration Release
+          --no-build
+          --settings CodeCoverage.runsettings
+          --collect:"Code Coverage;Format=Cobertura"
+          --results-directory ./TestResults
+      - name: Enforce backend coverage gate (>= 80% lines and branches)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("TestResults/**/*.cobertura.xml", recursive=True))
+          if not files:
+              print("::error::No Cobertura coverage report was generated.")
+              sys.exit(1)
+
+          line_hits = {}
+          branch_state = {}
+          cond_re = re.compile(r"\((\d+)/(\d+)\)")
+
+          for path in files:
+              root = ET.parse(path).getroot()
+              lr = float(root.attrib.get("line-rate", "0")) * 100.0
+              br = float(root.attrib.get("branch-rate", "0")) * 100.0
+              print(f"Report {path}: lines={lr:.2f}%, branches={br:.2f}%")
+              for cls in root.findall(".//class"):
+                  fname = cls.attrib.get("filename", cls.attrib.get("name", ""))
+                  for ln in cls.findall("./lines/line"):
+                      key = (fname, ln.attrib["number"])
+                      hits = int(ln.attrib.get("hits", "0"))
+                      line_hits[key] = max(line_hits.get(key, 0), hits)
+                      if ln.attrib.get("branch", "").lower() == "true":
+                          m = cond_re.search(ln.attrib.get("condition-coverage", ""))
+                          if m:
+                              cov, total = int(m.group(1)), int(m.group(2))
+                              prev_cov, prev_tot = branch_state.get(key, (0, total))
+                              branch_state[key] = (max(prev_cov, cov), max(prev_tot, total))
+
+          total_lines = len(line_hits)
+          covered_lines = sum(1 for h in line_hits.values() if h > 0)
+          total_branches = sum(tot for _, tot in branch_state.values())
+          covered_branches = sum(cov for cov, _ in branch_state.values())
+
+          line_pct = (100.0 * covered_lines / total_lines) if total_lines else 0.0
+          branch_pct = (100.0 * covered_branches / total_branches) if total_branches else 0.0
+          print(f"Combined Domain+Application Coverage -> Lines: {covered_lines}/{total_lines} ({line_pct:.2f}%), Branches: {covered_branches}/{total_branches} ({branch_pct:.2f}%)")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("### Backend Code Coverage (`Domain + Application`)\n")
+                  fh.write(f"- **Lines:** {covered_lines}/{total_lines} (**{line_pct:.2f}%**)\n")
+                  fh.write(f"- **Branches:** {covered_branches}/{total_branches} (**{branch_pct:.2f}%**)\n")
+
+          if line_pct < 80.0 or branch_pct < 80.0:
+              print(f"::error::Coverage gate failed: lines={line_pct:.2f}%, branches={branch_pct:.2f}% (min 80%).")
+              sys.exit(1)
+          PY
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -26,5 +85,6 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: yarn install --frozen-lockfile
+      - run: yarn lint
       - run: yarn build
-      - run: yarn test --watch=false
+      - run: yarn test --watch=false --coverage

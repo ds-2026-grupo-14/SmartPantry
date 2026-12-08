@@ -437,4 +437,54 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
       expect(component.operationLabelKey('CustomOp')).toBe('CustomOp');
     }
   });
+
+  it('Catalog validators and Preferences save guards should handle null/empty inputs and blocked states cleanly', async () => {
+    // Null/undefined branches across catalog helpers
+    expect(trimmedRequiredValidator(new FormControl(null))).toEqual({ required: true });
+    expect(trimmedBarcodeValidator(new FormControl(null))).toBeNull();
+    expect(trimmedMinLengthValidator(2)(new FormControl(null))).toBeNull();
+    expect(trimmedMaxLengthValidator(10)(new FormControl(null))).toBeNull();
+    expect(extractAbpErrorCode({ error: { code: 400 } })).toBeNull();
+    expect(extractAbpErrorCode({ code: 400 })).toBeNull();
+
+    // PreferencesComponent save() early-return guards when loading or pending term is invalid
+    const pendingSubject = new Subject<{ watchedTerms: string[]; showAlertsOnScreen: boolean }>();
+    const prefServiceMock = {
+      getMyPreferences: vi.fn(() => pendingSubject.asObservable()),
+      updateMyPreferences: vi.fn(() => of({ watchedTerms: [], showAlertsOnScreen: true })),
+    };
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [PreferencesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: DietaryPreferenceService, useValue: prefServiceMock },
+      ],
+    })
+      .overrideComponent(PreferencesComponent, {
+        remove: { imports: [LocalizationPipe] },
+        add: { imports: [DictionaryLocalizationPipe] },
+      })
+      .compileComponents();
+
+    const fixture = TestBed.createComponent(PreferencesComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // While loading, save() must not call updateMyPreferences
+    expect(component.viewStatus()).toBe('loading');
+    component.save();
+    expect(prefServiceMock.updateMyPreferences).not.toHaveBeenCalled();
+
+    // Once loaded, save() with invalid 1-char pending text must abort and not call API
+    pendingSubject.next({ watchedTerms: ['gluten'], showAlertsOnScreen: true });
+    pendingSubject.complete();
+    fixture.detectChanges();
+
+    component.termControl.setValue('x');
+    component.save();
+    expect(prefServiceMock.updateMyPreferences).not.toHaveBeenCalled();
+    expect(component.clientValidationError()).not.toBeNull();
+  });
 });

@@ -4,9 +4,9 @@ namespace SmartPantry.Books;
 
 public class BookExcelDto
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 
-    public string AuthorName { get; set; }
+    public string AuthorName { get; set; } = string.Empty;
 
     public BookType Type { get; set; }
 

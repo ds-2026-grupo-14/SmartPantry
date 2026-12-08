@@ -194,7 +194,26 @@
           "options": {
             "tsConfig": "tsconfig.spec.json",
             "buildTarget": "SmartPantry:build",
-            "runner": "vitest"
+            "runner": "vitest",
+            "coverageExclude": [
+              "src/app/proxy/**",
+              "src/environments/**",
+              "**/*.html",
+              "src/main.ts",
+              "src/app/app.config.ts"
+            ],
+            "coverageReporters": [
+              "text",
+              "text-summary",
+              "cobertura",
+              "json-summary"
+            ],
+            "coverageThresholds": {
+              "statements": 80,
+              "lines": 80,
+              "functions": 80,
+              "branches": 80
+            }
           }
         },
         "lint": {
