@@ -32,8 +32,10 @@ jobs:
               sys.exit(1)
 
           line_hits = {}
-          branch_state = {}
+          branch_conditions = {}
+          branch_fallback = {}
           cond_re = re.compile(r"\((\d+)/(\d+)\)")
+          pct_re = re.compile(r"(\d+(?:\.\d+)?)%")
 
           for path in files:
               root = ET.parse(path).getroot()
@@ -47,16 +49,36 @@ jobs:
                       hits = int(ln.attrib.get("hits", "0"))
                       line_hits[key] = max(line_hits.get(key, 0), hits)
                       if ln.attrib.get("branch", "").lower() == "true":
+                          cond_nodes = ln.findall("./conditions/condition")
+                          if cond_nodes:
+                              cond_map = branch_conditions.setdefault(key, {})
+                              for cnode in cond_nodes:
+                                  cnum = cnode.attrib.get("number", "")
+                                  pm = pct_re.search(cnode.attrib.get("coverage", "0%"))
+                                  cpct = float(pm.group(1)) if pm else 0.0
+                                  cond_map[cnum] = max(cond_map.get(cnum, 0.0), cpct)
                           m = cond_re.search(ln.attrib.get("condition-coverage", ""))
                           if m:
                               cov, total = int(m.group(1)), int(m.group(2))
-                              prev_cov, prev_tot = branch_state.get(key, (0, total))
-                              branch_state[key] = (max(prev_cov, cov), max(prev_tot, total))
+                              prev_cov, prev_tot = branch_fallback.get(key, (0, total))
+                              branch_fallback[key] = (max(prev_cov, cov), max(prev_tot, total))
 
           total_lines = len(line_hits)
           covered_lines = sum(1 for h in line_hits.values() if h > 0)
-          total_branches = sum(tot for _, tot in branch_state.values())
-          covered_branches = sum(cov for cov, _ in branch_state.values())
+          total_branches = 0
+          covered_branches = 0
+          for key in set(branch_fallback) | set(branch_conditions):
+              fb_cov, fb_tot = branch_fallback.get(key, (0, 0))
+              if key in branch_conditions and fb_tot > 0:
+                  # Unión de condiciones cubiertas entre múltiples ensamblados de prueba
+                  cond_pcts = list(branch_conditions[key].values())
+                  avg_pct = sum(cond_pcts) / len(cond_pcts) if cond_pcts else 0.0
+                  union_cov = min(fb_tot, max(fb_cov, int(round(fb_tot * avg_pct / 100.0))))
+                  total_branches += fb_tot
+                  covered_branches += union_cov
+              else:
+                  total_branches += fb_tot
+                  covered_branches += fb_cov
 
           line_pct = (100.0 * covered_lines / total_lines) if total_lines else 0.0
           branch_pct = (100.0 * covered_branches / total_branches) if total_branches else 0.0

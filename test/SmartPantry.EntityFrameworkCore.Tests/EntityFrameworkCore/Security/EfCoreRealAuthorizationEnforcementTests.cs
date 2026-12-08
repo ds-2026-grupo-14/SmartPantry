@@ -215,6 +215,16 @@ public class EfCoreRealAuthorizationEnforcementTests : SmartPantryTestBase<Smart
             // Real RBAC enforcement WITHOUT AddAlwaysAllowAuthorization(): HTTP 403 equivalent
             await Should.ThrowAsync<AbpAuthorizationException>(() =>
                 _metricsAppService.GetSummaryAsync(new GetIntegrationMetricsInput()));
+
+            // Standard user cannot edit or delete shared catalog products (SmartPantry.Products.Edit / Delete)
+            await Should.ThrowAsync<AbpAuthorizationException>(() =>
+                _productAppService.UpdateAsync(Guid.NewGuid(), new UpdateProductDto
+                {
+                    Name = "Unauthorized Edit",
+                    Category = ItemCategory.Other
+                }));
+            await Should.ThrowAsync<AbpAuthorizationException>(() =>
+                _productAppService.DeleteAsync(Guid.NewGuid()));
         }
     }
 
@@ -256,6 +266,16 @@ public class EfCoreRealAuthorizationEnforcementTests : SmartPantryTestBase<Smart
             await Should.ThrowAsync<AbpAuthorizationException>(() => _pantryAppService.UpdateAsync(ownerItem.Id, new UpdatePantryItemDto { Quantity = 1m }));
             await Should.ThrowAsync<AbpAuthorizationException>(() => _pantryAppService.ConsumeAsync(ownerItem.Id));
             await Should.ThrowAsync<AbpAuthorizationException>(() => _pantryAppService.DeleteAsync(ownerItem.Id));
+
+            // Admin has SmartPantry.Products.Delete permission, yet deleting a referenced product is STILL blocked
+            var inUseEx = await Should.ThrowAsync<BusinessException>(() => _productAppService.DeleteAsync(product.Id));
+            inUseEx.Code.ShouldBe(SmartPantryDomainErrorCodes.ProductInUseByPantry);
+
+            // Admin CAN delete an unreferenced product
+            var unreferenced = await WithUnitOfWorkAsync(() => _productRepository.InsertAsync(
+                new Product(Guid.NewGuid(), "7799990009998", "Unused Admin Product", ItemCategory.Other),
+                autoSave: true));
+            await _productAppService.DeleteAsync(unreferenced.Id);
         }
     }
 

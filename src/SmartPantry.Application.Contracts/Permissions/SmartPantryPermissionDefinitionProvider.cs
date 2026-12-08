@@ -22,6 +22,10 @@ public class SmartPantryPermissionDefinitionProvider : PermissionDefinitionProvi
         authorsPermission.AddChild(SmartPantryPermissions.Authors.Delete, L("Permission:Authors.Delete"));
 
         myGroup.AddPermission(SmartPantryPermissions.IntegrationMetrics.Default, L("Permission:IntegrationMetrics"));
+
+        var productsPermission = myGroup.AddPermission(SmartPantryPermissions.Products.Default, L("Permission:Products"));
+        productsPermission.AddChild(SmartPantryPermissions.Products.Edit, L("Permission:Products.Edit"));
+        productsPermission.AddChild(SmartPantryPermissions.Products.Delete, L("Permission:Products.Delete"));
     }
 
     private static LocalizableString L(string name)

@@ -1,6 +1,7 @@
 using System;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
+using Volo.Abp.Timing;
 
 namespace SmartPantry.Pantry;
 
@@ -9,10 +10,15 @@ public class PantryItem : AuditedAggregateRoot<Guid>
     public Guid UserId { get; private set; }
     public Guid ProductId { get; private set; }
     public PantryItemState State { get; private set; }
+
+    [DisableDateTimeNormalization]
     public DateTime? ExpirationDate { get; private set; }
+
     public decimal? Quantity { get; private set; }
     public string? Unit { get; private set; }
     public string? PrivateNotes { get; private set; }
+
+    [DisableDateTimeNormalization]
     public DateTime? ConsumedDate { get; private set; }
 
     // Constructor sin parámetros requerido por Entity Framework Core

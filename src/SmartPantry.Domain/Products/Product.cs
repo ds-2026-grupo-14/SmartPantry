@@ -4,8 +4,9 @@ using Volo.Abp.Domain.Entities;
 
 namespace SmartPantry.Products;
 
-public class Product : BasicAggregateRoot<Guid>
+public class Product : BasicAggregateRoot<Guid>, IHasConcurrencyStamp
 {
+    public string ConcurrencyStamp { get; set; } = Guid.NewGuid().ToString("N");
     public string Barcode { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
     public ItemCategory Category { get; private set; }

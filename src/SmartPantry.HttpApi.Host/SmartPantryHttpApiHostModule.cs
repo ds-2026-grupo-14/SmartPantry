@@ -32,6 +32,7 @@ using Volo.Abp.Account;
 using Volo.Abp.Account.Web;
 using Volo.Abp.AspNetCore.MultiTenancy;
 using Volo.Abp.AspNetCore.Mvc;
+using Volo.Abp.AspNetCore.Security;
 using Volo.Abp.Autofac;
 using Volo.Abp.Localization;
 using Volo.Abp.Modularity;
@@ -82,6 +83,13 @@ public class SmartPantryHttpApiHostModule : AbpModule
 
         if (!hostingEnvironment.IsDevelopment())
         {
+            var certificatePassPhrase = configuration["AuthServer:CertificatePassPhrase"];
+            if (string.IsNullOrWhiteSpace(certificatePassPhrase))
+            {
+                throw new InvalidOperationException(
+                    "AuthServer:CertificatePassPhrase must be configured via environment variables or a secret store in non-development environments.");
+            }
+
             PreConfigure<AbpOpenIddictAspNetCoreOptions>(options =>
             {
                 options.AddDevelopmentEncryptionAndSigningCertificate = false;
@@ -89,7 +97,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
 
             PreConfigure<OpenIddictServerBuilder>(serverBuilder =>
             {
-                serverBuilder.AddProductionEncryptionAndSigningCertificate("openiddict.pfx", configuration["AuthServer:CertificatePassPhrase"]!);
+                serverBuilder.AddProductionEncryptionAndSigningCertificate("openiddict.pfx", certificatePassPhrase);
                 serverBuilder.SetIssuer(new Uri(configuration["AuthServer:Authority"]!));
             });
         }
@@ -111,14 +119,24 @@ public class SmartPantryHttpApiHostModule : AbpModule
             {
                 options.DisableTransportSecurityRequirement = true;
             });
-            
+
             Configure<ForwardedHeadersOptions>(options =>
             {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
-                options.KnownIPNetworks.Clear();
-                options.KnownProxies.Clear();
+                if (configuration.GetValue<bool>("App:TrustAllForwardedHeaders"))
+                {
+                    options.KnownIPNetworks.Clear();
+                    options.KnownProxies.Clear();
+                }
             });
         }
+
+        Configure<AbpSecurityHeadersOptions>(options =>
+        {
+            options.UseContentSecurityPolicyHeader = false;
+            options.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            options.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+        });
 
         if (hostingEnvironment.IsDevelopment())
         {
@@ -298,21 +316,40 @@ public class SmartPantryHttpApiHostModule : AbpModule
 
         if (!env.IsDevelopment())
         {
+            app.UseHsts();
+            app.UseHttpsRedirection();
             app.UseErrorPage();
         }
 
         app.UseRouting();
         app.UseAbpSecurityHeaders();
+
+        if (!env.IsDevelopment())
+        {
+            app.Use(async (httpContext, next) =>
+            {
+                if (httpContext.Request.Path.Equals("/dev-login-helper.js", StringComparison.OrdinalIgnoreCase))
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
+                await next();
+            });
+        }
+
         app.MapAbpStaticAssets();
         app.UseAbpStudioLink();
         app.UseCors();
         app.UseAuthentication();
         app.UseAbpOpenIddictValidation();
 
+#pragma warning disable CS0162
         if (MultiTenancyConsts.IsEnabled)
         {
             app.UseMultiTenancy();
         }
+#pragma warning restore CS0162
 
         app.UseUnitOfWork();
         app.UseMiddleware<ActiveUserValidationMiddleware>();
@@ -320,14 +357,16 @@ public class SmartPantryHttpApiHostModule : AbpModule
         app.UseAuthorization();
         app.UseRateLimiter();
 
-        app.UseSwagger();
-        app.UseAbpSwaggerUI(options =>
+        var configuration = context.ServiceProvider.GetRequiredService<IConfiguration>();
+        if (env.IsDevelopment() || configuration.GetValue<bool>("App:EnableSwagger"))
         {
-            options.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartPantry API");
-
-            var configuration = context.ServiceProvider.GetRequiredService<IConfiguration>();
-            options.OAuthClientId(configuration["AuthServer:SwaggerClientId"]);
-        });
+            app.UseSwagger();
+            app.UseAbpSwaggerUI(options =>
+            {
+                options.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartPantry API");
+                options.OAuthClientId(configuration["AuthServer:SwaggerClientId"]);
+            });
+        }
         app.UseAuditing();
         app.UseAbpSerilogEnrichers();
         app.UseConfiguredEndpoints();
@@ -377,21 +416,34 @@ public class SmartPantryHttpApiHostModule : AbpModule
     private void ConfigureRateLimiting(ServiceConfigurationContext context, IConfiguration configuration)
     {
         var rateLimitSection = configuration.GetSection(ExternalCatalogRateLimitOptions.SectionName);
-        context.Services.Configure<ExternalCatalogRateLimitOptions>(rateLimitSection);
+        context.Services
+            .AddOptions<ExternalCatalogRateLimitOptions>()
+            .Bind(rateLimitSection)
+            .Validate(o => o.BarcodePermitLimit > 0, "RateLimiting:ExternalCatalog:BarcodePermitLimit must be > 0.")
+            .Validate(o => o.TextSearchPermitLimit > 0, "RateLimiting:ExternalCatalog:TextSearchPermitLimit must be > 0.")
+            .Validate(o => o.GlobalBarcodePermitLimit > 0, "RateLimiting:ExternalCatalog:GlobalBarcodePermitLimit must be > 0.")
+            .Validate(o => o.GlobalTextSearchPermitLimit > 0, "RateLimiting:ExternalCatalog:GlobalTextSearchPermitLimit must be > 0.")
+            .Validate(o => o.WindowSeconds > 0, "RateLimiting:ExternalCatalog:WindowSeconds must be > 0.")
+            .Validate(o => o.SegmentsPerWindow >= 1 && o.SegmentsPerWindow <= 60, "RateLimiting:ExternalCatalog:SegmentsPerWindow must be between 1 and 60.")
+            .ValidateOnStart();
 
         var rateLimitOptions = rateLimitSection.Get<ExternalCatalogRateLimitOptions>()
             ?? new ExternalCatalogRateLimitOptions();
 
         Serilog.Log.Information(
-            "ExternalCatalog RateLimiting configured: BarcodePermitLimit={BarcodePermitLimit}, TextSearchPermitLimit={TextSearchPermitLimit}, WindowSeconds={WindowSeconds}.",
+            "ExternalCatalog RateLimiting configured: PerUser(Barcode={BarcodePermitLimit}, TextSearch={TextSearchPermitLimit}), Global(Barcode={GlobalBarcodePermitLimit}, TextSearch={GlobalTextSearchPermitLimit}), WindowSeconds={WindowSeconds}, Segments={SegmentsPerWindow}.",
             rateLimitOptions.BarcodePermitLimit,
             rateLimitOptions.TextSearchPermitLimit,
-            rateLimitOptions.WindowSeconds);
+            rateLimitOptions.GlobalBarcodePermitLimit,
+            rateLimitOptions.GlobalTextSearchPermitLimit,
+            rateLimitOptions.WindowSeconds,
+            rateLimitOptions.SegmentsPerWindow);
 
         context.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = ExternalCatalogRateLimitPolicy.WriteRejectedResponseAsync;
+            options.GlobalLimiter = ExternalCatalogRateLimitPolicy.CreateGlobalExternalCatalogLimiter(rateLimitOptions);
 
             options.AddPolicy(
                 ExternalCatalogRateLimitConsts.PolicyName,

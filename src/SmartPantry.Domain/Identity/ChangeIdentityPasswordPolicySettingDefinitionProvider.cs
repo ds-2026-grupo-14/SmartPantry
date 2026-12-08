@@ -1,3 +1,4 @@
+using System;
 using Volo.Abp.Identity.Settings;
 using Volo.Abp.Settings;
 
@@ -7,6 +8,14 @@ public class ChangeIdentityPasswordPolicySettingDefinitionProvider : SettingDefi
 {
     public override void Define(ISettingDefinitionContext context)
     {
+        var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+        if (string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         var requireNonAlphanumeric = context.GetOrNull(IdentitySettingNames.Password.RequireNonAlphanumeric);
         if (requireNonAlphanumeric != null)
         {

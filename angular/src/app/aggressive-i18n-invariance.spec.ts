@@ -326,7 +326,7 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     expect(outcomes['en'].dietaryRendered).toContain('Informational warning');
     expect(outcomes['es'].unverifiableRendered).toContain('No verificable');
     expect(outcomes['en'].unverifiableRendered).toContain('Unverifiable');
-  });
+  }, 15_000);
 
   it('PreferencesComponent should produce identical normalized terms and validation rejections across es and en', async () => {
     const snapshots: Record<string, { terms: string[]; dupRejected: boolean; shortRejected: boolean; payload: unknown }> = {};

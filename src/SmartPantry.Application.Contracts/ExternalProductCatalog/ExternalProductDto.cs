@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using SmartPantry.Preferences;
 
 namespace SmartPantry.ExternalProductCatalog;
@@ -17,5 +18,8 @@ public class ExternalProductDto
     public int? NovaGroup { get; set; }
     public Guid? InternalProductId { get; set; }
     public DietaryEvaluationDto DietaryEvaluation { get; set; } = new();
+
+    [JsonIgnore]
+    public bool HasTruncatedCompositionData { get; set; }
 }
 

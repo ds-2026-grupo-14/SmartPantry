@@ -54,6 +54,7 @@
     <Content Remove="Logs\**" />
     <EmbeddedResource Remove="Logs\**" />
     <None Remove="Logs\**" />
+    <Content Update="wwwroot\dev-login-helper.js" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

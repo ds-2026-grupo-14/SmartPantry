@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using SmartPantry.Pantry;
+using SmartPantry.Permissions;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -37,6 +38,7 @@ public class ProductAppService :
     public override Task<PagedResultDto<ProductDto>> GetListAsync(PagedAndSortedResultRequestDto input)
         => base.GetListAsync(input);
 
+    [Authorize(SmartPantryPermissions.Products.Delete)]
     public override async Task DeleteAsync(Guid id)
     {
         if (_pantryItemRepository is not null &&
@@ -80,6 +82,7 @@ public class ProductAppService :
     }
 
     // Sobreescribimos UpdateAsync para delegar la mutación a las reglas del dominio
+    [Authorize(SmartPantryPermissions.Products.Edit)]
     public override async Task<ProductDto> UpdateAsync(Guid id, UpdateProductDto input)
     {
         var product = await Repository.GetAsync(id);

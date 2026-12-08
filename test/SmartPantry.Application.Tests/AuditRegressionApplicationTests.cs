@@ -11,7 +11,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -19,11 +21,24 @@ using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using SmartPantry.ExternalProductCatalog;
 using SmartPantry.HealthChecks;
+using SmartPantry.Identity;
+using SmartPantry.Localization;
 using SmartPantry.OpenFoodFacts;
+using SmartPantry.Pantry;
 using SmartPantry.Preferences;
+using SmartPantry.Products;
+using SmartPantry.RateLimiting;
 using SmartPantry.Security;
+using SmartPantry.Workers;
+using Volo.Abp.BackgroundWorkers;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Identity;
+using Volo.Abp.Identity.Settings;
 using Volo.Abp.Security.Claims;
+using Volo.Abp.Settings;
+using Volo.Abp.Threading;
+using Volo.Abp.Uow;
 using Volo.Abp.Users;
 using Xunit;
 using IdentityUser = Volo.Abp.Identity.IdentityUser;
@@ -186,6 +201,241 @@ public class AuditRegressionApplicationTests
         setCookie.ShouldContain("secure", Case.Insensitive);
         setCookie.ShouldContain("samesite=lax", Case.Insensitive);
         setCookie.ShouldContain("path=/", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task ActiveUserValidationMiddleware_Should_Revoke_On_SecurityStamp_Mismatch_And_Log_Warning()
+    {
+        var userId = Guid.NewGuid();
+        var activeUser = new IdentityUser(userId, "stamped-user", "stamped@smartpantry.local");
+        activeUser.SetIsActive(true);
+        // Active user has a newly rotated SecurityStamp in DB
+        typeof(IdentityUser).GetProperty(nameof(IdentityUser.SecurityStamp))!
+            .SetValue(activeUser, "NEW-ROTATED-STAMP");
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.Id.Returns(userId);
+
+        var userRepo = Substitute.For<IIdentityUserRepository>();
+        userRepo.FindAsync(userId, false, Arg.Any<CancellationToken>()).Returns(activeUser);
+
+        var principalAccessor = Substitute.For<ICurrentPrincipalAccessor>();
+        var logger = new RecordingLogger<ActiveUserValidationMiddleware>();
+        var middleware = new ActiveUserValidationMiddleware(currentUser, userRepo, principalAccessor, logger);
+
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/app/pantry";
+        context.Request.Headers.Authorization = "Bearer stale-stamp-jwt";
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(
+            new[]
+            {
+                new Claim(AbpClaimTypes.UserId, userId.ToString()),
+                new Claim(ActiveUserValidationMiddleware.SecurityStampClaimType, "OLD-COMPROMISED-STAMP")
+            },
+            "Bearer"));
+
+        var nextCalled = false;
+        await middleware.InvokeAsync(context, _ =>
+        {
+            nextCalled = true;
+            return Task.CompletedTask;
+        });
+
+        nextCalled.ShouldBeFalse();
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
+        logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("SecurityStampMismatch"));
+    }
+
+    [Fact]
+    public async Task OpenFoodFacts_Truncated_Composition_Should_Upgrade_Compatible_To_Unverifiable_Under_BR002()
+    {
+        var longIngredients = new string('a', ProductConsts.MaxIngredientsLength + 10) + ", peanuts";
+        var payload = JsonSerializer.Serialize(new
+        {
+            code = "779TRUNC001",
+            status = "success",
+            product = new
+            {
+                code = "779TRUNC001",
+                product_name = "Barrita Larga",
+                ingredients_text = longIngredients,
+                allergens = "none"
+            }
+        });
+
+        var handler = new DelegateHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            }));
+
+        var client = CreateOffClient(handler);
+        var mapped = await client.GetByBarcodeAsync("779TRUNC001");
+        mapped.ShouldNotBeNull();
+        mapped.HasTruncatedCompositionData.ShouldBeTrue();
+
+        var externalClient = Substitute.For<IExternalProductCatalogClient>();
+        externalClient.GetByBarcodeAsync("779TRUNC001", Arg.Any<CancellationToken>()).Returns(mapped);
+
+        var productRepo = Substitute.For<IRepository<Product, Guid>>();
+        productRepo.GetListAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<Product, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<Product>()));
+
+        var userId = Guid.NewGuid();
+        var preference = new UserDietaryPreference(Guid.NewGuid(), userId, ["mani"], showAlertsOnScreen: true);
+        var prefRepo = Substitute.For<IRepository<UserDietaryPreference, Guid>>();
+        prefRepo.FindAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<UserDietaryPreference, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(preference);
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.IsAuthenticated.Returns(true);
+        currentUser.Id.Returns(userId);
+
+        var localizer = Substitute.For<IStringLocalizer>();
+        localizer[Arg.Any<string>()].Returns(ci => new LocalizedString(ci.Arg<string>(), ci.Arg<string>()));
+        var localizerFactory = Substitute.For<IStringLocalizerFactory>();
+        localizerFactory.Create(Arg.Any<Type>()).Returns(localizer);
+
+        var lazyProvider = Substitute.For<IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetRequiredService<ICurrentUser>().Returns(currentUser);
+        lazyProvider.LazyGetRequiredService<IStringLocalizerFactory>().Returns(localizerFactory);
+
+        var appService = new ExternalProductCatalogAppService(
+            externalClient,
+            productRepo,
+            prefRepo,
+            new DietaryWarningManager(Substitute.For<IRepository<PantryItemWarning, Guid>>()))
+        {
+            LazyServiceProvider = lazyProvider
+        };
+
+        var result = await appService.GetByBarcodeAsync(new GetExternalProductByBarcodeDto { Barcode = "779TRUNC001" });
+
+        result.Status.ShouldBe(ExternalProductQueryStatus.Found);
+        result.Product.ShouldNotBeNull();
+        // Allergen "peanuts" was cut off by truncation -> BR-002 MUST NOT report Compatible!
+        result.Product.DietaryEvaluation.VerificationStatus.ShouldBe(DietaryVerificationStatus.Unverifiable);
+    }
+
+    [Fact]
+    public async Task GlobalExternalCatalogLimiter_Should_Enforce_Shared_Quota_Across_Distinct_Users()
+    {
+        var options = new ExternalCatalogRateLimitOptions
+        {
+            BarcodePermitLimit = 30,
+            TextSearchPermitLimit = 10,
+            GlobalBarcodePermitLimit = 100,
+            GlobalTextSearchPermitLimit = 2,
+            WindowSeconds = 60,
+            SegmentsPerWindow = 4
+        };
+
+        using var limiter = ExternalCatalogRateLimitPolicy.CreateGlobalExternalCatalogLimiter(options);
+
+        var ctxUser1 = new DefaultHttpContext();
+        ctxUser1.Request.Path = "/api/app/external-product-catalog/search";
+        ctxUser1.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(AbpClaimTypes.UserId, "user-1") }));
+
+        var ctxUser2 = new DefaultHttpContext();
+        ctxUser2.Request.Path = "/api/app/external-product-catalog/search";
+        ctxUser2.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(AbpClaimTypes.UserId, "user-2") }));
+
+        using var lease1 = await limiter.AcquireAsync(ctxUser1, 1);
+        using var lease2 = await limiter.AcquireAsync(ctxUser2, 1);
+        using var lease3 = await limiter.AcquireAsync(ctxUser1, 1);
+
+        lease1.IsAcquired.ShouldBeTrue();
+        lease2.IsAcquired.ShouldBeTrue();
+        // Third global request across distinct users MUST be rejected by global Search-a-licious cap!
+        lease3.IsAcquired.ShouldBeFalse();
+
+        // Non-external-catalog paths remain completely unlimited
+        var pantryCtx = new DefaultHttpContext();
+        pantryCtx.Request.Path = "/api/app/pantry";
+        using var pantryLease = await limiter.AcquireAsync(pantryCtx, 1);
+        pantryLease.IsAcquired.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ExpirationWarningWorker_Should_Run_Inside_Transaction_And_Swallow_Exceptions_Gracefully()
+    {
+        var pantryRepo = Substitute.For<IRepository<PantryItem, Guid>>();
+        var productRepo = Substitute.For<IRepository<Product, Guid>>();
+        var warningRepo = Substitute.For<IRepository<PantryItemWarning, Guid>>();
+        warningRepo.GetListAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<PantryItemWarning, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<PantryItemWarning>()));
+        pantryRepo.GetListAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<PantryItem, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<PantryItem>()));
+
+        var manager = new PantryExpirationManager(pantryRepo, productRepo, warningRepo);
+        var uow = Substitute.For<IUnitOfWork>();
+        var uowManager = Substitute.For<IUnitOfWorkManager>();
+        uowManager.Begin(Arg.Any<AbpUnitOfWorkOptions>(), Arg.Any<bool>()).Returns(uow);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(uowManager);
+        services.AddSingleton(manager);
+        using var provider = services.BuildServiceProvider();
+
+        var worker = new TestableExpirationWarningWorker(
+            new AbpAsyncTimer(),
+            provider.GetRequiredService<IServiceScopeFactory>());
+        var workerLazyProvider = Substitute.For<IAbpLazyServiceProvider>();
+        workerLazyProvider.LazyGetService<ILoggerFactory>().Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        workerLazyProvider.LazyGetService<ILoggerFactory>(Arg.Any<Func<IServiceProvider, object>>())
+            .Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        worker.LazyServiceProvider = workerLazyProvider;
+
+        await worker.ExecuteOnceAsync(new PeriodicBackgroundWorkerContext(provider, CancellationToken.None));
+        await uow.Received(1).CompleteAsync(Arg.Any<CancellationToken>());
+
+        // Error path: manager exception must be logged and swallowed so background timer keeps running
+        uowManager.Begin(Arg.Any<AbpUnitOfWorkOptions>(), Arg.Any<bool>())
+            .Throws(new InvalidOperationException("Transient DB outage"));
+        await Should.NotThrowAsync(() =>
+            worker.ExecuteOnceAsync(new PeriodicBackgroundWorkerContext(provider, CancellationToken.None)));
+    }
+
+    [Fact]
+    public void PasswordPolicyProvider_Should_Not_Weaken_Defaults_In_Production_Environment()
+    {
+        var previousAspNet = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Production");
+            var def = new SettingDefinition(IdentitySettingNames.Password.RequireDigit, "True");
+            var ctx = new SettingDefinitionContext(new Dictionary<string, SettingDefinition> { [def.Name] = def });
+
+            new ChangeIdentityPasswordPolicySettingDefinitionProvider().Define(ctx);
+
+            def.DefaultValue.ShouldBe("True");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", previousAspNet);
+        }
+    }
+
+    private sealed class TestableExpirationWarningWorker : ExpirationWarningWorker
+    {
+        public TestableExpirationWarningWorker(AbpAsyncTimer timer, IServiceScopeFactory scopeFactory)
+            : base(timer, scopeFactory)
+        {
+        }
+
+        public Task ExecuteOnceAsync(PeriodicBackgroundWorkerContext context) => DoWorkAsync(context);
     }
 
     private static OpenFoodFactsProductCatalogClient CreateOffClient(

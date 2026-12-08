@@ -12,6 +12,7 @@ using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Identity;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
+using Volo.Abp.Threading;
 using Volo.Abp.Validation;
 using Xunit;
 
@@ -71,6 +72,20 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
 
     private IDisposable ChangeCurrentUser(Guid userId, string userName = "other_user")
     {
+        AsyncHelper.RunSync(async () =>
+        {
+            await WithUnitOfWorkAsync(async () =>
+            {
+                if (await _identityUserRepository.FindAsync(userId) is null)
+                {
+                    var uniqueName = $"{userName}_{userId:N}"[..Math.Min(32, userName.Length + 9)];
+                    await _identityUserRepository.InsertAsync(
+                        new IdentityUser(userId, uniqueName, $"{uniqueName}@test.com"),
+                        autoSave: true);
+                }
+            });
+        });
+
         var identity = new ClaimsIdentity(new[]
         {
             new Claim(AbpClaimTypes.UserId, userId.ToString()),
@@ -1025,24 +1040,24 @@ public abstract class PantryAppServiceTests<TStartupModule> : SmartPantryApplica
         var datedLowId = Guid.Parse("22222222-2222-4222-8222-222222222222");
         var sharedExpiration = today.AddDays(5);
 
-        await WithUnitOfWorkAsync(async () =>
-        {
-            await _pantryItemRepository.InsertAsync(
-                new PantryItem(noDateHighId, userId, product.Id, expirationDate: null),
-                autoSave: true);
-            await _pantryItemRepository.InsertAsync(
-                new PantryItem(noDateLowId, userId, product.Id, expirationDate: null),
-                autoSave: true);
-            await _pantryItemRepository.InsertAsync(
-                new PantryItem(datedHighId, userId, product.Id, expirationDate: sharedExpiration),
-                autoSave: true);
-            await _pantryItemRepository.InsertAsync(
-                new PantryItem(datedLowId, userId, product.Id, expirationDate: sharedExpiration),
-                autoSave: true);
-        });
-
         using (ChangeCurrentUser(userId, "tiebreak_user"))
         {
+            await WithUnitOfWorkAsync(async () =>
+            {
+                await _pantryItemRepository.InsertAsync(
+                    new PantryItem(noDateHighId, userId, product.Id, expirationDate: null),
+                    autoSave: true);
+                await _pantryItemRepository.InsertAsync(
+                    new PantryItem(noDateLowId, userId, product.Id, expirationDate: null),
+                    autoSave: true);
+                await _pantryItemRepository.InsertAsync(
+                    new PantryItem(datedHighId, userId, product.Id, expirationDate: sharedExpiration),
+                    autoSave: true);
+                await _pantryItemRepository.InsertAsync(
+                    new PantryItem(datedLowId, userId, product.Id, expirationDate: sharedExpiration),
+                    autoSave: true);
+            });
+
             var fullList = await _pantryAppService.GetListAsync(new GetPantryListInput
             {
                 SkipCount = 0,
