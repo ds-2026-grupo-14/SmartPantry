@@ -25,6 +25,9 @@ public class DietaryWarningManager : DomainService
     private const string MatchWarningPrefix =
         "Advertencia informativa: coincidencia detectada con sus preferencias: ";
 
+    private static readonly IReadOnlyDictionary<string, string[]> AllergenEquivalences =
+        BuildAllergenEquivalences();
+
     private readonly IRepository<PantryItemWarning, Guid> _warningRepository;
     private readonly IGuidGenerator _guidGenerator;
 
@@ -60,9 +63,7 @@ public class DietaryWarningManager : DomainService
         var normalizedAllergens = NormalizeForComparison(allergens);
 
         var matches = watchedTerms
-            .Where(term =>
-                (!string.IsNullOrEmpty(normalizedAllergens) && normalizedAllergens.Contains(term, StringComparison.Ordinal)) ||
-                (!string.IsNullOrEmpty(normalizedIngredients) && normalizedIngredients.Contains(term, StringComparison.Ordinal)))
+            .Where(term => IsTermMatched(term, normalizedIngredients, normalizedAllergens))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
@@ -208,5 +209,147 @@ public class DietaryWarningManager : DomainService
         }
 
         return rawMessage[..(PantryWarningConsts.MaxMessageLength - 3)] + "...";
+    }
+
+    private static bool IsTermMatched(
+        string term,
+        string normalizedIngredients,
+        string normalizedAllergens)
+    {
+        if (AllergenEquivalences.TryGetValue(term, out var equivalents))
+        {
+            foreach (var candidate in equivalents)
+            {
+                if (ContainsWholeTerm(normalizedAllergens, candidate) ||
+                    ContainsWholeTerm(normalizedIngredients, candidate))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return (!string.IsNullOrEmpty(normalizedAllergens) && normalizedAllergens.Contains(term, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(normalizedIngredients) && normalizedIngredients.Contains(term, StringComparison.Ordinal));
+    }
+
+    private static bool ContainsWholeTerm(string text, string candidate)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var searchIndex = 0;
+        while (searchIndex <= text.Length - candidate.Length)
+        {
+            var foundIndex = text.IndexOf(candidate, searchIndex, StringComparison.Ordinal);
+            if (foundIndex < 0)
+            {
+                return false;
+            }
+
+            var hasLeftBoundary = foundIndex == 0 || !char.IsLetterOrDigit(text[foundIndex - 1]);
+            var endIndex = foundIndex + candidate.Length;
+            var hasRightBoundary = endIndex == text.Length || !char.IsLetterOrDigit(text[endIndex]);
+
+            if (hasLeftBoundary && hasRightBoundary)
+            {
+                return true;
+            }
+
+            searchIndex = foundIndex + 1;
+        }
+
+        return false;
+    }
+
+    private static IReadOnlyDictionary<string, string[]> BuildAllergenEquivalences()
+    {
+        var map = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["lactosa", "lactose", "leche", "lacteo", "lacteos", "milk", "dairy", "en:milk"],
+            candidates: ["en:milk", "milk", "leche", "lactosa", "lactose", "lacteo", "lacteos", "dairy", "suero de leche", "whey", "caseina", "casein"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["mani", "manies", "cacahuete", "cacahuetes", "cacahuate", "cacahuates", "peanut", "peanuts", "en:peanuts"],
+            candidates: ["en:peanuts", "peanuts", "peanut", "mani", "manies", "cacahuete", "cacahuetes", "cacahuate", "cacahuates"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["gluten", "en:gluten"],
+            candidates: ["en:gluten", "gluten", "tacc", "trigo", "wheat", "cebada", "barley", "centeno", "rye", "espelta", "spelt"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["tacc"],
+            candidates: ["en:gluten", "gluten", "tacc", "trigo", "wheat", "avena", "oats", "oat", "cebada", "barley", "centeno", "rye", "espelta", "spelt"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["trigo", "wheat"],
+            candidates: ["en:gluten", "gluten", "trigo", "wheat"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["soja", "soya", "soy", "soybean", "soybeans", "en:soybeans"],
+            candidates: ["en:soybeans", "soybeans", "soybean", "soy", "soja", "soya"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["huevo", "huevos", "egg", "eggs", "en:eggs"],
+            candidates: ["en:eggs", "eggs", "egg", "huevo", "huevos", "ovoalbumina", "albumina"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["frutos secos", "fruto seco", "nueces", "nuez", "almendra", "almendras", "avellana", "avellanas", "nuts", "tree nuts", "en:nuts"],
+            candidates: ["en:nuts", "nuts", "tree nuts", "nut", "frutos secos", "fruto seco", "nuez", "nueces", "almendra", "almendras", "almond", "almonds", "avellana", "avellanas", "hazelnut", "hazelnuts", "pistacho", "pistachos", "pistachio", "pistachios", "castana", "castanas", "cashew", "cashews", "walnut", "walnuts", "pecan", "pecans"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["pescado", "pescados", "fish", "en:fish"],
+            candidates: ["en:fish", "fish", "pescado", "pescados"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["marisco", "mariscos", "crustaceo", "crustaceos", "molusco", "moluscos", "shellfish", "crustaceans", "molluscs", "en:crustaceans", "en:molluscs"],
+            candidates: ["en:crustaceans", "en:molluscs", "crustaceans", "crustacean", "molluscs", "mollusc", "mollusks", "mollusk", "shellfish", "marisco", "mariscos", "crustaceo", "crustaceos", "molusco", "moluscos", "camaron", "camarones", "shrimp", "langostino", "langostinos", "prawn", "prawns", "cangrejo", "crab", "mejillon", "mejillones", "calamar", "squid"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["sesamo", "ajonjoli", "sesame", "sesame seeds", "en:sesame-seeds"],
+            candidates: ["en:sesame-seeds", "sesame-seeds", "sesame seeds", "sesame", "sesamo", "ajonjoli"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["mostaza", "mustard", "en:mustard"],
+            candidates: ["en:mustard", "mustard", "mostaza"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["apio", "celery", "en:celery"],
+            candidates: ["en:celery", "celery", "apio"]);
+
+        RegisterEquivalenceGroup(
+            map,
+            triggers: ["sulfito", "sulfitos", "dioxido de azufre", "sulphite", "sulphites", "sulfite", "sulfites", "en:sulphur-dioxide-and-sulphites"],
+            candidates: ["en:sulphur-dioxide-and-sulphites", "sulphur-dioxide-and-sulphites", "sulfur dioxide", "sulphur dioxide", "dioxido de azufre", "sulfito", "sulfitos", "sulfite", "sulfites", "sulphite", "sulphites"]);
+
+        return map;
+    }
+
+    private static void RegisterEquivalenceGroup(
+        Dictionary<string, string[]> map,
+        string[] triggers,
+        string[] candidates)
+    {
+        foreach (var trigger in triggers)
+        {
+            map[trigger] = candidates;
+        }
     }
 }
