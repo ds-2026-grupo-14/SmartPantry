@@ -151,6 +151,18 @@ public class ExternalProductCatalogAppService : SmartPantryAppService, IExternal
                 product.Ingredients,
                 product.Allergens,
                 preference);
+
+            // BR-002: Si ingredientes o alérgenos fueron truncados al recibirlos del proveedor externo
+            // y no se detectó coincidencia en el prefijo conservado, jamás se asume ausencia de riesgo.
+            if (product.HasTruncatedCompositionData &&
+                evaluationResult.Status == DietaryVerificationStatus.Compatible)
+            {
+                evaluationResult = new DietaryEvaluationResult(
+                    DietaryVerificationStatus.Unverifiable,
+                    Array.Empty<string>(),
+                    DietaryWarningManager.UnverifiableWarningMessage);
+            }
+
             product.DietaryEvaluation = DietaryPreferenceAppService.BuildEvaluationDto(evaluationResult, L);
         }
     }

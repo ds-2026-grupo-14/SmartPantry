@@ -155,7 +155,16 @@ public class SmartPantryDbContext :
             b.HasIndex(x => new { x.State, x.ExpirationDate })
                 .HasDatabaseName("IX_AppPantryItems_State_ExpirationDate");
 
-            b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).IsRequired();
+            b.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<IdentityUser>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<PantryItemWarning>(b =>

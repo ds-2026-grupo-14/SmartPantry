@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Localization;
 using SmartPantry.Localization;
+using Volo.Abp.Timing;
 
 namespace SmartPantry.Pantry;
 
@@ -14,6 +15,7 @@ public class UpdatePantryItemDto : IValidatableObject
     [StringLength(PantryConsts.MaxUnitLength)]
     public string? Unit { get; set; }
 
+    [DisableDateTimeNormalization]
     public DateTime? ExpirationDate { get; set; }
 
     [StringLength(PantryConsts.MaxPrivateNotesLength)]

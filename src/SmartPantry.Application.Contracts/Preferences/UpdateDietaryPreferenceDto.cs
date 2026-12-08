@@ -9,9 +9,6 @@ namespace SmartPantry.Preferences;
 
 public class UpdateDietaryPreferenceDto : IValidatableObject
 {
-    private const int MaxRawWatchedTermsInputCount = 100;
-    private const int MaxRawTermInputLength = 512;
-
     public List<string> WatchedTerms { get; set; } = new();
 
     public bool ShowAlertsOnScreen { get; set; } = true;
@@ -26,7 +23,7 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
         var localizer = validationContext.GetService(typeof(IStringLocalizer<SmartPantryResource>))
             as IStringLocalizer<SmartPantryResource>;
 
-        if (WatchedTerms.Count > MaxRawWatchedTermsInputCount)
+        if (WatchedTerms.Count > PreferenceConsts.MaxRawWatchedTermsInputCount)
         {
             yield return new ValidationResult(
                 Localize(
@@ -50,7 +47,7 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
                 continue;
             }
 
-            if (rawTerm.Length > MaxRawTermInputLength)
+            if (rawTerm.Length > PreferenceConsts.MaxRawTermInputLength)
             {
                 if (!hasTooLongError)
                 {

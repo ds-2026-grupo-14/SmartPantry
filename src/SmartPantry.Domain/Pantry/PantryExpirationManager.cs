@@ -87,7 +87,25 @@ public class PantryExpirationManager : DomainService
     {
         var today = (referenceLocalDate ?? GetArgentinaLocalDate()).Date;
 
-        var items = await _pantryItemRepository.GetListAsync(cancellationToken: cancellationToken);
+        // Consulta dirigida usando el índice IX_AppPantryItems_State_ExpirationDate:
+        // sólo ítems activos con fecha de vencimiento + ítems que aún conservan una advertencia activa por desactivar.
+        var activeExpirationWarnings = await _warningRepository.GetListAsync(
+            w => w.WarningType == PantryWarningConsts.ExpirationWarningType && w.IsActive,
+            cancellationToken: cancellationToken) ?? new List<PantryItemWarning>();
+        var activeWarningItemIds = activeExpirationWarnings
+            .Select(w => w.PantryItemId)
+            .Distinct()
+            .ToList();
+
+        var items = (activeWarningItemIds.Count > 0
+            ? await _pantryItemRepository.GetListAsync(
+                x => (x.State == PantryItemState.Active && x.ExpirationDate.HasValue) ||
+                     activeWarningItemIds.Contains(x.Id),
+                cancellationToken: cancellationToken)
+            : await _pantryItemRepository.GetListAsync(
+                x => x.State == PantryItemState.Active && x.ExpirationDate.HasValue,
+                cancellationToken: cancellationToken)) ?? new List<PantryItem>();
+
         if (items.Count == 0)
         {
             return 0;
@@ -117,7 +135,7 @@ public class PantryExpirationManager : DomainService
                 existingWarning,
                 today,
                 autoSave: false,
-                cancellationToken: cancellationToken);
+                cancellationToken);
 
             if (isWarningActive)
             {

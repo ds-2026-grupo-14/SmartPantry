@@ -195,8 +195,12 @@
             "tsConfig": "tsconfig.spec.json",
             "buildTarget": "SmartPantry:build",
             "runner": "vitest",
+            "coverageInclude": [
+              "src/app/**/*.ts"
+            ],
             "coverageExclude": [
               "src/app/proxy/**",
+              "src/app/**/*.spec.ts",
               "src/environments/**",
               "**/*.html",
               "src/main.ts",

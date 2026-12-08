@@ -1297,16 +1297,12 @@ describe('PantryComponent (Capa 7)', () => {
       expect(optionTexts).toContain('::Enum:ItemCategory.12');
     });
 
-    it('should send localized preset unit when UI is in English and preload both unidades and units in edit()', () => {
+    it('should always persist canonical locale-independent preset unit and preload historical unidades/units in edit()', () => {
       fixture.detectChanges();
       getListSubject.next({ items: sampleItems, totalCount: sampleItems.length });
       fixture.detectChanges();
 
-      localizationServiceMock.instant.mockImplementation((key: string) =>
-        key === '::Pantry:Unit:Units' ? 'units' : (defaultLocalizedUnits[key] ?? key),
-      );
-
-      // Alta en inglés -> envía 'units'
+      // Alta con UI en español -> persiste código canónico neutro 'units' (independiente del idioma)
       productServiceMock.getList.mockReturnValueOnce(
         of({
           items: [{ id: 'prod-1', name: 'Huevos', category: ItemCategory.Dairy }],
@@ -1328,8 +1324,8 @@ describe('PantryComponent (Capa 7)', () => {
         { skipHandleError: true },
       );
 
-      // Edición precarga tanto 'unidades' como 'units' (case-insensitive) sin caer en "Otra..."
-      for (const historicalUnit of ['unidades', 'UNIDADES', 'units', 'Units']) {
+      // Edición precarga tanto 'unidades'/'unidad' históricos como 'units' (case-insensitive) sin caer en "Otra..."
+      for (const historicalUnit of ['unidades', 'UNIDADES', 'unidad', 'units', 'Units']) {
         component.edit({ ...sampleItems[0], unit: historicalUnit });
         expect(component.form().get('unitSelection')?.value).toBe('units');
         expect(component.isOtherUnitSelected(component.form())).toBe(false);

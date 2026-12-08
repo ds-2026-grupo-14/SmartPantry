@@ -20,33 +20,68 @@ public static class ExternalCatalogRateLimitPolicy
         HttpContext httpContext,
         ExternalCatalogRateLimitOptions options)
     {
-        var userId = httpContext.User.FindFirst(AbpClaimTypes.UserId)?.Value
-            ?? httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
-
-        var decision = ExternalCatalogRateLimitResolver.Resolve(
-            httpContext.Request.Path.Value,
-            userId,
-            remoteIp,
-            options.BarcodePermitLimit,
-            options.TextSearchPermitLimit,
-            options.WindowSeconds);
-
+        var decision = ResolveDecision(httpContext, options);
         if (!decision.IsRateLimited)
         {
             return RateLimitPartition.GetNoLimiter(decision.PartitionKey);
         }
 
-        return RateLimitPartition.GetFixedWindowLimiter(
+        return RateLimitPartition.GetSlidingWindowLimiter(
             decision.PartitionKey,
-            _ => new FixedWindowRateLimiterOptions
+            _ => new SlidingWindowRateLimiterOptions
             {
                 PermitLimit = decision.PermitLimit,
                 Window = TimeSpan.FromSeconds(decision.WindowSeconds),
+                SegmentsPerWindow = decision.SegmentsPerWindow,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
                 AutoReplenishment = true
             });
+    }
+
+    public static PartitionedRateLimiter<HttpContext> CreateGlobalExternalCatalogLimiter(
+        ExternalCatalogRateLimitOptions options)
+    {
+        return PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+        {
+            var decision = ResolveDecision(httpContext, options);
+            if (!decision.IsRateLimited)
+            {
+                return RateLimitPartition.GetNoLimiter(decision.GlobalPartitionKey);
+            }
+
+            return RateLimitPartition.GetSlidingWindowLimiter(
+                decision.GlobalPartitionKey,
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = decision.GlobalPermitLimit,
+                    Window = TimeSpan.FromSeconds(decision.WindowSeconds),
+                    SegmentsPerWindow = decision.SegmentsPerWindow,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        });
+    }
+
+    private static ExternalCatalogRateLimitDecision ResolveDecision(
+        HttpContext httpContext,
+        ExternalCatalogRateLimitOptions options)
+    {
+        var userId = httpContext.User.FindFirst(AbpClaimTypes.UserId)?.Value
+            ?? httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
+        return ExternalCatalogRateLimitResolver.Resolve(
+            httpContext.Request.Path.Value,
+            userId,
+            remoteIp,
+            options.BarcodePermitLimit,
+            options.TextSearchPermitLimit,
+            options.WindowSeconds,
+            options.GlobalBarcodePermitLimit,
+            options.GlobalTextSearchPermitLimit,
+            options.SegmentsPerWindow);
     }
 
     public static async ValueTask WriteRejectedResponseAsync(

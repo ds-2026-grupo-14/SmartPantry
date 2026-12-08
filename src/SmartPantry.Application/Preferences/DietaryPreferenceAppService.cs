@@ -74,7 +74,7 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
                     await insertUow.CompleteAsync();
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 var concurrentEntity = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
                 if (concurrentEntity is null)

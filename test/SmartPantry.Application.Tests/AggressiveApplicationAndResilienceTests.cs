@@ -631,8 +631,12 @@ public class AggressiveApplicationAndResilienceTests
         var itemRepo = Substitute.For<IRepository<PantryItem, Guid>>();
         itemRepo.GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new List<PantryItem>()));
+        itemRepo.GetListAsync(Arg.Any<Expression<Func<PantryItem, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<PantryItem>()));
         var productRepo = Substitute.For<IRepository<Product, Guid>>();
         var warningRepo = Substitute.For<IRepository<PantryItemWarning, Guid>>();
+        warningRepo.GetListAsync(Arg.Any<Expression<Func<PantryItemWarning, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<PantryItemWarning>()));
         var expirationManager = new PantryExpirationManager(itemRepo, productRepo, warningRepo);
 
         var services = new ServiceCollection()
@@ -655,7 +659,7 @@ public class AggressiveApplicationAndResilienceTests
         await uow.Received(1).CompleteAsync(Arg.Any<CancellationToken>());
 
         // 2. Transient DB failure is caught and logged without crashing background timer
-        itemRepo.GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        itemRepo.GetListAsync(Arg.Any<Expression<Func<PantryItem, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Transient SQL timeout"));
         await Should.NotThrowAsync(() => worker.ExecuteOnceAsync(services));
     }

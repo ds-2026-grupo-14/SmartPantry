@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Identity;
 using Volo.Abp.Security.Claims;
@@ -15,14 +17,16 @@ namespace SmartPantry.Security;
 
 /// <summary>
 /// Rejects authenticated requests whose underlying IdentityUser has been deactivated,
-/// locked out, or deleted, so administrative account revocation takes effect immediately
-/// without waiting for JWT expiration. Anonymous-capable bootstrap and auth endpoints
-/// continue with a cleared anonymous principal so SPAs and login/logout flows recover cleanly.
+/// locked out, deleted, or had its SecurityStamp rotated, so administrative account revocation
+/// and password changes take effect immediately without waiting for JWT expiration.
+/// Anonymous-capable bootstrap and auth endpoints continue with a cleared anonymous principal
+/// so SPAs and login/logout flows recover cleanly.
 /// </summary>
 public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
 {
     private const string BearerPrefix = "Bearer ";
     private const string IdentityApplicationCookieName = ".AspNetCore.Identity.Application";
+    public const string SecurityStampClaimType = "AspNet.Identity.SecurityStamp";
 
     private static readonly PathString[] AnonymousPassthroughPaths =
     [
@@ -45,28 +49,39 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
     private readonly ICurrentUser _currentUser;
     private readonly IIdentityUserRepository _userRepository;
     private readonly ICurrentPrincipalAccessor _currentPrincipalAccessor;
+    private readonly ILogger<ActiveUserValidationMiddleware> _logger;
 
     public ActiveUserValidationMiddleware(
         ICurrentUser currentUser,
         IIdentityUserRepository userRepository,
-        ICurrentPrincipalAccessor currentPrincipalAccessor)
+        ICurrentPrincipalAccessor currentPrincipalAccessor,
+        ILogger<ActiveUserValidationMiddleware>? logger = null)
     {
         _currentUser = currentUser;
         _userRepository = userRepository;
         _currentPrincipalAccessor = currentPrincipalAccessor;
+        _logger = logger ?? NullLogger<ActiveUserValidationMiddleware>.Instance;
     }
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
         if (context.User.Identity?.IsAuthenticated == true && _currentUser.Id.HasValue)
         {
+            var userId = _currentUser.Id.Value;
             var user = await _userRepository.FindAsync(
-                _currentUser.Id.Value,
+                userId,
                 includeDetails: false,
                 cancellationToken: context.RequestAborted);
 
-            if (IsAccountRevoked(user))
+            var revocationReason = GetRevocationReason(user, context.User);
+            if (revocationReason is not null)
             {
+                _logger.LogWarning(
+                    "Revoking authenticated request for UserId {UserId} on path {Path}. Reason: {Reason}.",
+                    userId,
+                    context.Request.Path.Value,
+                    revocationReason);
+
                 var anonymousPrincipal = new ClaimsPrincipal(new ClaimsIdentity());
                 context.User = anonymousPrincipal;
 
@@ -108,16 +123,38 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
         await next(context);
     }
 
-    private static bool IsAccountRevoked(IdentityUser? user)
+    private static string? GetRevocationReason(IdentityUser? user, ClaimsPrincipal principal)
     {
-        if (user is null || user.IsDeleted || !user.IsActive)
+        if (user is null)
         {
-            return true;
+            return "UserNotFound";
         }
 
-        return user.LockoutEnabled &&
-               user.LockoutEnd.HasValue &&
-               user.LockoutEnd.Value > DateTimeOffset.UtcNow;
+        if (user.IsDeleted)
+        {
+            return "UserDeleted";
+        }
+
+        if (!user.IsActive)
+        {
+            return "UserInactive";
+        }
+
+        if (user.LockoutEnabled &&
+            user.LockoutEnd.HasValue &&
+            user.LockoutEnd.Value > DateTimeOffset.UtcNow)
+        {
+            return "UserLockedOut";
+        }
+
+        var tokenStamp = principal.FindFirst(SecurityStampClaimType)?.Value;
+        if (!string.IsNullOrWhiteSpace(tokenStamp) &&
+            !string.Equals(tokenStamp, user.SecurityStamp, StringComparison.Ordinal))
+        {
+            return "SecurityStampMismatch";
+        }
+
+        return null;
     }
 
     private static bool HasBearerAuthorizationHeader(HttpRequest request)

@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Localization;
 using SmartPantry.Localization;
+using Volo.Abp.Timing;
 
 namespace SmartPantry.Pantry;
 
 public class ConsumePantryItemDto : IValidatableObject
 {
+    [DisableDateTimeNormalization]
     public DateTime? ConsumedDate { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
