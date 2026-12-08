@@ -28,7 +28,7 @@ public static class DietaryTermNormalizer
             return string.Empty;
         }
 
-        var decomposed = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var decomposed = value.Trim().Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
         var previousWasWhitespace = false;
 
@@ -50,7 +50,7 @@ public static class DietaryTermNormalizer
                 continue;
             }
 
-            builder.Append(ch);
+            builder.Append(char.ToLowerInvariant(ch));
             previousWasWhitespace = false;
         }
 

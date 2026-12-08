@@ -61,6 +61,13 @@ public class CatalogLocalizationTests
         "Catalog:ProductNamePlaceholder",
         "Catalog:Validation:ProductNameRequired",
         "Catalog:Validation:ProductNameMaxLength",
+        "Footer:About",
+        "Footer:Privacy",
+        "Footer:Contact",
+        "Pantry:Warning:ExpiredOn",
+        "Pantry:Warning:ExpiringSoonOn",
+        "Pantry:Warning:DietaryMatch",
+        "Pantry:Warning:DietaryUnverifiable",
     ];
 
     private static readonly string[] ForbiddenClinicalTerms =

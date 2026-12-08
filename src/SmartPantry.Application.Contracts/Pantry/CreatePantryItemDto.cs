@@ -11,7 +11,7 @@ public class CreatePantryItemDto : IValidatableObject
     [Required]
     public Guid ProductId { get; set; }
 
-    [Range(PantryConsts.MinPositiveQuantity, double.MaxValue)]
+    [Range(PantryConsts.MinPositiveQuantity, PantryConsts.MaxQuantity)]
     public decimal? Quantity { get; set; }
 
     [StringLength(PantryConsts.MaxUnitLength)]

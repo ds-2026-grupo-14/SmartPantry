@@ -8,12 +8,14 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  ConfigStateService,
   LocalizationPipe,
   RoutesService,
   authGuard,
   eLayoutType,
   permissionGuard,
 } from '@abp/ng.core';
+import { of } from 'rxjs';
 import { APP_ROUTES } from './app.routes';
 import { APP_ROUTE_PROVIDER } from './route.provider';
 import { IntegrationMetricsComponent } from './admin/integration-metrics/integration-metrics.component';
@@ -73,11 +75,17 @@ describe('Catalog routing, sidebar menu, and shell component (B1-T06)', () => {
   it('registers the ::Menu:Catalog sidebar entry via APP_ROUTE_PROVIDER', async () => {
     const routesServiceMock = {
       add: vi.fn(),
+      patch: vi.fn(),
+    };
+    const configStateMock = {
+      getDeep: vi.fn(() => true),
+      getDeep$: vi.fn(() => of(true)),
     };
 
     TestBed.configureTestingModule({
       providers: [
         { provide: RoutesService, useValue: routesServiceMock },
+        { provide: ConfigStateService, useValue: configStateMock },
         ...APP_ROUTE_PROVIDER,
       ],
     });
@@ -149,11 +157,17 @@ describe('Catalog routing, sidebar menu, and shell component (B1-T06)', () => {
   it('registers ::Menu:IntegrationMetrics sidebar entry restricted by SmartPantry.IntegrationMetrics', async () => {
     const routesServiceMock = {
       add: vi.fn(),
+      patch: vi.fn(),
+    };
+    const configStateMock = {
+      getDeep: vi.fn(() => true),
+      getDeep$: vi.fn(() => of(true)),
     };
 
     TestBed.configureTestingModule({
       providers: [
         { provide: RoutesService, useValue: routesServiceMock },
+        { provide: ConfigStateService, useValue: configStateMock },
         ...APP_ROUTE_PROVIDER,
       ],
     });

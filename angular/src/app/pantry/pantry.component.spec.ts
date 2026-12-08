@@ -31,8 +31,9 @@ import { MedicalDisclaimerComponent } from '../shared/components/medical-disclai
   standalone: true,
 })
 class MockLocalizationPipe implements PipeTransform {
-  transform(key: string | null | undefined): string {
-    return key ?? '';
+  transform(key: string | null | undefined, ...params: unknown[]): string {
+    const base = key ?? '';
+    return params.length > 0 ? `${base}:${params.join(',')}` : base;
   }
 }
 
@@ -1006,7 +1007,17 @@ describe('PantryComponent (Capa 7)', () => {
           isExpired: true,
           activeWarnings: [
             { id: 'w-1', warningType: 'Expiration', message: 'Vencido el 01/11/2026' },
-            { id: 'w-2', warningType: 'DietaryPreference', message: 'Coincidencia detectada: gluten' },
+            {
+              id: 'w-2',
+              warningType: 'DietaryPreference',
+              message: 'Advertencia informativa: coincidencia detectada con sus preferencias: gluten',
+            },
+            {
+              id: 'w-4',
+              warningType: 'DietaryPreference',
+              message:
+                'No verificable: faltan datos de ingredientes o alérgenos para contrastar con sus preferencias.',
+            },
           ],
         },
         {
@@ -1018,6 +1029,7 @@ describe('PantryComponent (Capa 7)', () => {
           isExpiringSoon: true,
           activeWarnings: [
             { id: 'w-3', warningType: 'Expiration', message: 'Próximo a vencer el 10/11/2026' },
+            { id: 'w-5', warningType: 'DietaryPreference', message: 'Mensaje personalizado de prueba' },
           ],
         },
       ];
@@ -1029,19 +1041,56 @@ describe('PantryComponent (Capa 7)', () => {
       const tableWarnings = compiled.querySelector('.pantry-table .pantry-warnings')!;
       const cardWarnings = compiled.querySelector('.pantry-card .pantry-warnings')!;
 
-      expect(tableWarnings.textContent).toContain('Vencido el 01/11/2026');
-      expect(tableWarnings.textContent).toContain('Coincidencia detectada: gluten');
+      expect(tableWarnings.textContent).toContain('::Pantry:Warning:ExpiredOn:01/11/2026');
+      expect(tableWarnings.textContent).toContain('::Pantry:Warning:DietaryMatch:gluten');
+      expect(tableWarnings.textContent).toContain('::Pantry:Warning:DietaryUnverifiable');
       expect(tableWarnings.querySelector('.fa-exclamation-circle')).not.toBeNull();
       expect(tableWarnings.querySelector('.fa-info-circle')).not.toBeNull();
 
-      expect(cardWarnings.textContent).toContain('Vencido el 01/11/2026');
-      expect(cardWarnings.textContent).toContain('Coincidencia detectada: gluten');
+      expect(cardWarnings.textContent).toContain('::Pantry:Warning:ExpiredOn:01/11/2026');
+      expect(cardWarnings.textContent).toContain('::Pantry:Warning:DietaryMatch:gluten');
+      expect(cardWarnings.textContent).toContain('::Pantry:Warning:DietaryUnverifiable');
       expect(cardWarnings.querySelector('.fa-exclamation-circle')).not.toBeNull();
       expect(cardWarnings.querySelector('.fa-info-circle')).not.toBeNull();
 
       const allTableWarnings = compiled.querySelectorAll('.pantry-table .pantry-warnings');
-      expect(allTableWarnings[1].textContent).toContain('Próximo a vencer el 10/11/2026');
+      expect(allTableWarnings[1].textContent).toContain('::Pantry:Warning:ExpiringSoonOn:10/11/2026');
+      expect(allTableWarnings[1].textContent).toContain('Mensaje personalizado de prueba');
       expect(allTableWarnings[1].querySelector('.fa-exclamation-triangle')).not.toBeNull();
+    });
+
+    it('should scope parseWarningLocalization by warningType and handle blank or mismatched warnings safely', () => {
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-1',
+          warningType: 'DietaryPreference',
+          message: 'Vencido el 01/11/2026',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-2',
+          warningType: 'Expiration',
+          message: 'Advertencia informativa: coincidencia detectada con sus preferencias: gluten',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-3',
+          warningType: 'Expiration',
+          message: '   ',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-4',
+          warningType: undefined,
+          message: 'Próximo a vencer el 15/12/2026',
+        }),
+      ).toEqual({ key: '::Pantry:Warning:ExpiringSoonOn', param: '15/12/2026' });
     });
   });
 

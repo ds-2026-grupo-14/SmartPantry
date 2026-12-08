@@ -8,7 +8,7 @@ namespace SmartPantry.Pantry;
 
 public class UpdatePantryItemDto : IValidatableObject
 {
-    [Range(PantryConsts.MinPositiveQuantity, double.MaxValue)]
+    [Range(PantryConsts.MinPositiveQuantity, PantryConsts.MaxQuantity)]
     public decimal? Quantity { get; set; }
 
     [StringLength(PantryConsts.MaxUnitLength)]
