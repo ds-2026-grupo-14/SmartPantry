@@ -5,7 +5,7 @@ namespace SmartPantry.Authors;
 
 public class Author : FullAuditedAggregateRoot<Guid>
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = string.Empty;
 
     public DateTime BirthDate { get; set; }
 

@@ -25,6 +25,15 @@ public class ProductAppService :
     {
     }
 
+    public override Task<ProductDto> GetAsync(Guid id)
+        => base.GetAsync(id);
+
+    public override Task<PagedResultDto<ProductDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+        => base.GetListAsync(input);
+
+    public override Task DeleteAsync(Guid id)
+        => base.DeleteAsync(id);
+
     public override async Task<ProductDto> CreateAsync(CreateProductDto input)
     {
         var normalizedBarcode = input.Barcode.Trim();
