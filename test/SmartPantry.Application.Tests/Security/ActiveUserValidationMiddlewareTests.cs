@@ -295,6 +295,45 @@ public class ActiveUserValidationMiddlewareTests
             null);
     }
 
+    [Fact]
+    public async Task InvokeAsync_Should_Return_401_Without_Calling_SignOutAsync_When_Bearer_And_Identity_Cookie_Both_Present()
+    {
+        var userId = Guid.NewGuid();
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.Id.Returns(userId);
+
+        var userRepository = Substitute.For<IIdentityUserRepository>();
+        userRepository.FindAsync(userId, false, Arg.Any<CancellationToken>()).Returns((IdentityUser?)null);
+
+        var principalAccessor = Substitute.For<ICurrentPrincipalAccessor>();
+        var authService = Substitute.For<IAuthenticationService>();
+        authService
+            .SignOutAsync(Arg.Any<HttpContext>(), Arg.Any<string?>(), Arg.Any<AuthenticationProperties?>())
+            .Returns<Task>(_ => throw new InvalidOperationException("OpenIddict validation handler does not support SignOutAsync."));
+
+        var services = new ServiceCollection()
+            .AddSingleton(authService)
+            .BuildServiceProvider();
+
+        var middleware = new ActiveUserValidationMiddleware(currentUser, userRepository, principalAccessor);
+        var context = CreateAuthenticatedContext(userId, "/api/app/pantry", withBearerHeader: true);
+        context.Request.Headers.Cookie = ".AspNetCore.Identity.Application=stale-cookie-value";
+        context.RequestServices = services;
+
+        var nextCalled = false;
+        await middleware.InvokeAsync(context, _ =>
+        {
+            nextCalled = true;
+            return Task.CompletedTask;
+        });
+
+        nextCalled.ShouldBeFalse();
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
+        context.Response.Headers.SetCookie.ToString().ShouldContain(".AspNetCore.Identity.Application=");
+        await authService.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
+    }
+
     private static DefaultHttpContext CreateAuthenticatedContext(
         Guid userId,
         string path = "/api/app/pantry",

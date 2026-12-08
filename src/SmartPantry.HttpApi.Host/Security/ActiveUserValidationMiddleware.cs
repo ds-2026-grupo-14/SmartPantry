@@ -71,9 +71,13 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
                 context.User = anonymousPrincipal;
 
                 var hasBearerToken = HasBearerAuthorizationHeader(context.Request);
-                if (!hasBearerToken || context.Request.Cookies.ContainsKey(IdentityApplicationCookieName))
+                if (!hasBearerToken)
                 {
                     await TrySignOutIdentityCookieAsync(context);
+                }
+                else if (context.Request.Cookies.ContainsKey(IdentityApplicationCookieName) && !context.Response.HasStarted)
+                {
+                    context.Response.Cookies.Delete(IdentityApplicationCookieName);
                 }
 
                 if (ShouldPassThroughAsAnonymous(context.Request.Path))
@@ -148,9 +152,19 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
             return;
         }
 
-        await authenticationService.SignOutAsync(
-            context,
-            IdentityConstants.ApplicationScheme,
-            properties: null);
+        try
+        {
+            await authenticationService.SignOutAsync(
+                context,
+                IdentityConstants.ApplicationScheme,
+                properties: null);
+        }
+        catch (InvalidOperationException)
+        {
+            if (!context.Response.HasStarted)
+            {
+                context.Response.Cookies.Delete(IdentityApplicationCookieName);
+            }
+        }
     }
 }

@@ -42,4 +42,19 @@ describe('FooterComponent', () => {
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     }
   });
+
+  it('should prevent default navigation when clicking placeholder footer links', () => {
+    const fixture = TestBed.createComponent(FooterComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const soloLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('.lpx-footbar-solo-links a'));
+    expect(soloLinks.length).toBe(3);
+
+    for (const link of soloLinks) {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+  });
 });

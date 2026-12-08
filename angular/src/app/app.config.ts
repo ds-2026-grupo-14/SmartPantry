@@ -21,7 +21,6 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(APP_ROUTES),
     APP_ROUTE_PROVIDER,
-    FOOTER_PROVIDER,
     provideAnimations(),
     provideAbpCore(
       withOptions({
@@ -35,6 +34,7 @@ export const appConfig: ApplicationConfig = {
     provideFeatureManagementConfig(),
     provideThemeLeptonX(),
     provideSideMenuLayout(),
+    FOOTER_PROVIDER,
     provideLogo(withEnvironmentOptions(environment)),
     provideAccountConfig(),
     provideAbpThemeShared(),

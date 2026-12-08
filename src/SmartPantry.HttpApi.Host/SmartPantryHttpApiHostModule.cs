@@ -312,8 +312,8 @@ public class SmartPantryHttpApiHostModule : AbpModule
         }
 
         app.UseUnitOfWork();
-        app.UseDynamicClaims();
         app.UseMiddleware<ActiveUserValidationMiddleware>();
+        app.UseDynamicClaims();
         app.UseAuthorization();
         app.UseRateLimiter();
 

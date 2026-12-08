@@ -152,7 +152,7 @@ public class DietaryWarningManagerTests
     [Fact]
     public void Should_Return_Warning_When_Term_Matches_Only_In_Allergens()
     {
-        var preference = CreatePreference(new[] { "gluten", "leche" });
+        var preference = CreatePreference(new[] { "gluten", "leche", "soja" });
 
         var result = _manager.Evaluate(
             ingredients: "Agua, sal marina",
@@ -160,7 +160,7 @@ public class DietaryWarningManagerTests
             preference: preference);
 
         result.Status.ShouldBe(DietaryVerificationStatus.Warning);
-        result.MatchedTerms.ShouldBe(new[] { "gluten" });
+        result.MatchedTerms.ShouldBe(new[] { "gluten", "leche" });
     }
 
     [Fact]
@@ -388,5 +388,74 @@ public class DietaryWarningManagerTests
         _warningsDb.Count.ShouldBe(1);
         _warningsDb[0].Message.ShouldBe(result.WarningMessage);
         _warningsDb[0].Message.Length.ShouldBe(PantryWarningConsts.MaxMessageLength);
+    }
+
+    [Theory]
+    [InlineData("lactosa", "Agua, estabilizantes", "en:milk", "lactosa")]
+    [InlineData("lactosa", "Leche entera pasteurizada", "none", "lactosa")]
+    [InlineData("lácteos", "Suero de leche en polvo", "none", "lacteos")]
+    [InlineData("maní", "Aceite vegetal, sal", "en:peanuts", "mani")]
+    [InlineData("TACC", "Agua, sal", "en:gluten", "tacc")]
+    [InlineData("TACC", "Agua mineral, avena", "none", "tacc")]
+    [InlineData("gluten", "Harina de trigo enriquecida", "none", "gluten")]
+    [InlineData("soja", "Agua, azúcar", "en:soybeans", "soja")]
+    [InlineData("huevo", "Harina, agua", "en:eggs", "huevo")]
+    [InlineData("frutos secos", "Cacao, azúcar", "en:nuts", "frutos secos")]
+    [InlineData("pescado", "Aceite de oliva, sal", "en:fish", "pescado")]
+    [InlineData("mariscos", "Caldo natural", "en:crustaceans", "mariscos")]
+    [InlineData("mariscos", "Salsa de tomate", "en:molluscs", "mariscos")]
+    [InlineData("sésamo", "Harina de maíz", "en:sesame-seeds", "sesamo")]
+    [InlineData("mostaza", "Vinagre, especias", "en:mustard", "mostaza")]
+    [InlineData("apio", "Caldo de verduras", "en:celery", "apio")]
+    [InlineData("sulfitos", "Uva fermentada", "en:sulphur-dioxide-and-sulphites", "sulfitos")]
+    [InlineData("milk", "Leche descremada", "none", "milk")]
+    [InlineData("peanuts", "Pasta de maní tostado", "none", "peanuts")]
+    public void Should_Match_Cross_Language_And_OpenFoodFacts_Allergen_Equivalences_Returning_User_Term(
+        string userTerm,
+        string ingredients,
+        string allergens,
+        string expectedMatchedTerm)
+    {
+        var preference = CreatePreference(new[] { userTerm });
+
+        var result = _manager.Evaluate(ingredients, allergens, preference);
+
+        result.Status.ShouldBe(DietaryVerificationStatus.Warning);
+        result.MatchedTerms.ShouldBe(new[] { expectedMatchedTerm });
+        result.WarningMessage.ShouldNotBeNullOrWhiteSpace();
+        result.WarningMessage!.ShouldContain(expectedMatchedTerm);
+    }
+
+    [Fact]
+    public void Should_Match_Equivalent_Allergen_Even_When_Ingredients_Is_Missing()
+    {
+        var preference = CreatePreference(new[] { "lactosa" });
+
+        var result = _manager.Evaluate(
+            ingredients: null,
+            allergens: "en:milk",
+            preference: preference);
+
+        result.Status.ShouldBe(DietaryVerificationStatus.Warning);
+        result.MatchedTerms.ShouldBe(new[] { "lactosa" });
+    }
+
+    [Theory]
+    [InlineData("frutos secos", "Aceite vegetal, sal", "en:peanuts")]
+    [InlineData("huevo", "Veggie burger with eggplant", "none")]
+    [InlineData("pescado", "Caldo de verduras", "en:shellfish")]
+    [InlineData("lactosa", "Azúcar, manteca de cacao, pasta de avellanas", "en:nuts")]
+    public void Should_Avoid_False_Positive_Substring_Collisions_In_Allergen_Equivalences(
+        string userTerm,
+        string ingredients,
+        string allergens)
+    {
+        var preference = CreatePreference(new[] { userTerm });
+
+        var result = _manager.Evaluate(ingredients, allergens, preference);
+
+        result.Status.ShouldBe(DietaryVerificationStatus.Compatible);
+        result.MatchedTerms.ShouldBeEmpty();
+        result.WarningMessage.ShouldBeNull();
     }
 }

@@ -14,9 +14,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
           <a href="https://volosoft.com/" target="_blank" rel="noopener noreferrer">Volosoft</a>
         </div>
         <div class="lpx-footbar-solo-links">
-          <a href="#">{{ '::Footer:About' | abpLocalization }}</a>
-          <a href="#">{{ '::Footer:Privacy' | abpLocalization }}</a>
-          <a href="#">{{ '::Footer:Contact' | abpLocalization }}</a>
+          <a href="#" (click)="onPlaceholderLinkClick($event)">{{ '::Footer:About' | abpLocalization }}</a>
+          <a href="#" (click)="onPlaceholderLinkClick($event)">{{ '::Footer:Privacy' | abpLocalization }}</a>
+          <a href="#" (click)="onPlaceholderLinkClick($event)">{{ '::Footer:Contact' | abpLocalization }}</a>
         </div>
       </div>
     </div>
@@ -25,4 +25,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 })
 export class FooterComponent {
   currentYear = new Date().getFullYear();
+
+  onPlaceholderLinkClick(event: Event): void {
+    event.preventDefault();
+  }
 }
