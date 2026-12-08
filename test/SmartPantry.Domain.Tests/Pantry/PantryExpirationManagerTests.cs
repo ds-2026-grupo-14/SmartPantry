@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
@@ -357,5 +358,39 @@ public class PantryExpirationManagerTests
             Arg.Is<PantryItemWarning>(w => w.Id == expirationWarning.Id),
             autoSave: true,
             Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("es-AR")]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    [InlineData("fi-FI")]
+    [InlineData("sv-SE")]
+    public async Task Should_Format_Expiration_Warning_Dates_Invariantly_Across_Cultures(string cultureName)
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(cultureName);
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = culture;
+
+            var fixedToday = new DateTime(2026, 10, 10);
+            var product = CreateProduct(ItemCategory.Dairy);
+            var expiredItem = CreatePantryItem(product.Id, new DateTime(2026, 10, 9));
+            var soonItem = CreatePantryItem(product.Id, new DateTime(2026, 10, 12));
+
+            await _manager.ProcessExpirationsAsync(fixedToday);
+
+            _warningsDb.Single(w => w.PantryItemId == expiredItem.Id).Message.ShouldBe("Vencido el 09/10/2026");
+            _warningsDb.Single(w => w.PantryItemId == soonItem.Id).Message.ShouldBe("Próximo a vencer el 12/10/2026");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
     }
 }

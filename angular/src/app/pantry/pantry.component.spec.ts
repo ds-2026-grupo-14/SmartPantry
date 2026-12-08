@@ -1058,6 +1058,40 @@ describe('PantryComponent (Capa 7)', () => {
       expect(allTableWarnings[1].textContent).toContain('Mensaje personalizado de prueba');
       expect(allTableWarnings[1].querySelector('.fa-exclamation-triangle')).not.toBeNull();
     });
+
+    it('should scope parseWarningLocalization by warningType and handle blank or mismatched warnings safely', () => {
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-1',
+          warningType: 'DietaryPreference',
+          message: 'Vencido el 01/11/2026',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-2',
+          warningType: 'Expiration',
+          message: 'Advertencia informativa: coincidencia detectada con sus preferencias: gluten',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-3',
+          warningType: 'Expiration',
+          message: '   ',
+        }),
+      ).toBeNull();
+
+      expect(
+        component.parseWarningLocalization({
+          id: 'm-4',
+          warningType: undefined,
+          message: 'Próximo a vencer el 15/12/2026',
+        }),
+      ).toEqual({ key: '::Pantry:Warning:ExpiringSoonOn', param: '15/12/2026' });
+    });
   });
 
   // 15. Private notes (RF-14, RF-09)

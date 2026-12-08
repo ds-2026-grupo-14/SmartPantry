@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -152,7 +153,7 @@ public class PantryExpirationManager : DomainService
         if (expDate < today)
         {
             // Vencido
-            var message = $"Vencido el {expDate:dd/MM/yyyy}";
+            var message = $"Vencido el {expDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
             await UpsertWarningAsync(item.Id, existingWarning, message, autoSave, cancellationToken);
             return true;
         }
@@ -160,7 +161,7 @@ public class PantryExpirationManager : DomainService
         if (expDate <= today.AddDays(threshold))
         {
             // Próximo a vencer (dentro de umbral)
-            var message = $"Próximo a vencer el {expDate:dd/MM/yyyy}";
+            var message = $"Próximo a vencer el {expDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
             await UpsertWarningAsync(item.Id, existingWarning, message, autoSave, cancellationToken);
             return true;
         }

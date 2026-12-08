@@ -1,7 +1,7 @@
 import { ConfigStateService, RoutesService, eLayoutType } from '@abp/ng.core';
 import { DestroyRef, inject, provideAppInitializer } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { distinctUntilChanged, map } from 'rxjs';
+import { distinctUntilChanged, map, skip, startWith } from 'rxjs';
 
 const AUTHENTICATED_MENU_NAMES: ReadonlyArray<string> = [
   '::Menu:MyPantry',
@@ -68,7 +68,9 @@ export function configureRoutes() {
     .getDeep$('currentUser.isAuthenticated')
     .pipe(
       map(value => Boolean(value)),
+      startWith(initiallyAuthenticated),
       distinctUntilChanged(),
+      skip(1),
       takeUntilDestroyed(destroyRef),
     )
     .subscribe(isAuthenticated => {
