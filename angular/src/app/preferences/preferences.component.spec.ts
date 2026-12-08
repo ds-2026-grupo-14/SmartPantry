@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Pipe, PipeTransform } from '@angular/core';
-import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
 import {
@@ -37,15 +36,18 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     serviceMock = {
       getMyPreferences: vi.fn().mockImplementation(() => getMyPreferencesSubject.asObservable()),
-      updateMyPreferences: vi.fn(),
+      updateMyPreferences: vi.fn().mockImplementation((dto: { watchedTerms: string[]; showAlertsOnScreen: boolean }) =>
+        of({
+          userId: 'user-1',
+          watchedTerms: dto.watchedTerms,
+          showAlertsOnScreen: dto.showAlertsOnScreen,
+        }),
+      ),
     };
 
     await TestBed.configureTestingModule({
       imports: [PreferencesComponent],
-      providers: [
-        provideRouter([]),
-        { provide: DietaryPreferenceService, useValue: serviceMock },
-      ],
+      providers: [{ provide: DietaryPreferenceService, useValue: serviceMock }],
     })
       .overrideComponent(PreferencesComponent, {
         remove: { imports: [LocalizationPipe] },
@@ -57,7 +59,7 @@ describe('PreferencesComponent (Bloque 2)', () => {
     component = fixture.componentInstance;
   });
 
-  it('should show loading state, ethical disclaimer (BR-001) and profile link (RF-02) while pending', () => {
+  it('should show loading state and ethical disclaimer (BR-001) without redundant action buttons', () => {
     fixture.detectChanges();
 
     expect(component.viewStatus()).toBe('loading');
@@ -69,9 +71,27 @@ describe('PreferencesComponent (Bloque 2)', () => {
     expect(el.textContent).toContain('::Preferences:EthicalDisclaimerTitle');
     expect(el.textContent).toContain('::Preferences:EthicalDisclaimerText');
 
-    const profileLink = el.querySelector<HTMLAnchorElement>('a.account-profile-link');
-    expect(profileLink).not.toBeNull();
-    expect(profileLink?.getAttribute('href')).toBe('/account/manage');
+    expect(el.querySelector('a.account-profile-link')).toBeNull();
+    expect(el.querySelector('a[href="/account/manage"]')).toBeNull();
+    expect(el.querySelector('button.save-preferences-btn')).toBeNull();
+  });
+
+  it('should not render redundant save or manage-account buttons when loaded', () => {
+    fixture.detectChanges();
+
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a.account-profile-link')).toBeNull();
+    expect(el.querySelector('a[href="/account/manage"]')).toBeNull();
+    expect(el.querySelector('button.save-preferences-btn')).toBeNull();
+    expect(el.textContent).not.toContain('::Preferences:ManageAccountLink');
+    expect(el.textContent).not.toContain('::Preferences:Save');
   });
 
   it('should display error state and recover when retry() is triggered', () => {
@@ -125,7 +145,7 @@ describe('PreferencesComponent (Bloque 2)', () => {
     expect(el.querySelectorAll('.watched-term-chip').length).toBe(0);
   });
 
-  it('should display chips in results state and remove terms transitioning to empty', () => {
+  it('should auto-save when removing terms via chip button and transition to empty', () => {
     fixture.detectChanges();
 
     getMyPreferencesSubject.next({
@@ -138,20 +158,36 @@ describe('PreferencesComponent (Bloque 2)', () => {
     expect(component.viewStatus()).toBe('results');
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('.watched-term-chip').length).toBe(2);
+    let removeButtons = el.querySelectorAll<HTMLButtonElement>('.chip-remove-btn');
+    expect(removeButtons.length).toBe(2);
 
-    component.removeTerm('gluten');
+    removeButtons[0].click();
     fixture.detectChanges();
+
+    expect(serviceMock.updateMyPreferences).toHaveBeenNthCalledWith(
+      1,
+      { watchedTerms: ['lactosa'], showAlertsOnScreen: true },
+      { skipHandleError: true },
+    );
     expect(component.watchedTerms()).toEqual(['lactosa']);
     expect(component.viewStatus()).toBe('results');
+    expect(component.saveSuccess()).toBe(true);
 
-    component.removeTerm('lactosa');
+    removeButtons = el.querySelectorAll<HTMLButtonElement>('.chip-remove-btn');
+    removeButtons[0].click();
     fixture.detectChanges();
+
+    expect(serviceMock.updateMyPreferences).toHaveBeenNthCalledWith(
+      2,
+      { watchedTerms: [], showAlertsOnScreen: true },
+      { skipHandleError: true },
+    );
     expect(component.watchedTerms()).toEqual([]);
     expect(component.viewStatus()).toBe('empty');
+    expect(component.saveSuccess()).toBe(true);
   });
 
-  it('should normalize accents/case when adding a term and prevent duplicates', () => {
+  it('should normalize accents/case when adding a term, auto-save, and prevent duplicates', () => {
     fixture.detectChanges();
     getMyPreferencesSubject.next({
       userId: 'user-1',
@@ -161,24 +197,31 @@ describe('PreferencesComponent (Bloque 2)', () => {
     fixture.detectChanges();
 
     component.termControl.setValue('  Maní  ');
-    component.addTerm();
+    expect(component.addTerm()).toBe(true);
     fixture.detectChanges();
 
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledTimes(1);
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledWith(
+      { watchedTerms: ['mani'], showAlertsOnScreen: true },
+      { skipHandleError: true },
+    );
     expect(component.watchedTerms()).toEqual(['mani']);
     expect(component.viewStatus()).toBe('results');
     expect(component.termControl.value).toBe('');
     expect(component.clientValidationError()).toBeNull();
+    expect(component.saveSuccess()).toBe(true);
 
-    // Duplicado con mayúsculas y tilde -> debe ser bloqueado
+    // Duplicado con mayúsculas y tilde -> debe ser bloqueado sin llamar al backend
     component.termControl.setValue('MANÍ');
-    component.addTerm();
+    expect(component.addTerm()).toBe(false);
     fixture.detectChanges();
 
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledTimes(1);
     expect(component.watchedTerms()).toEqual(['mani']);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:DuplicateTerm');
   });
 
-  it('should reject terms shorter than 2 characters or longer than 64 characters', () => {
+  it('should reject terms shorter than 2 characters or longer than 64 characters without saving', () => {
     fixture.detectChanges();
     getMyPreferencesSubject.next({
       userId: 'user-1',
@@ -188,19 +231,20 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     // Vacío / 1 carácter / separador
     component.termControl.setValue('a');
-    component.addTerm();
+    expect(component.addTerm()).toBe(false);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:TermLength');
     expect(component.watchedTerms()).toEqual([]);
 
     component.termControl.setValue(';');
-    component.addTerm();
+    expect(component.addTerm()).toBe(false);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:TermLength');
 
     // Mayor a 64 caracteres
     component.termControl.setValue('x'.repeat(MAX_TERM_LENGTH + 1));
-    component.addTerm();
+    expect(component.addTerm()).toBe(false);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:TermLength');
     expect(component.watchedTerms()).toEqual([]);
+    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
   });
 
   it('should enforce maximum of 30 watched terms', () => {
@@ -217,6 +261,7 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     expect(component.watchedTerms().length).toBe(MAX_WATCHED_TERMS);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:MaxTermsReached');
+    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
   });
 
   it('should enforce maximum serialized length of 1024 characters in addTerm()', () => {
@@ -242,8 +287,9 @@ describe('PreferencesComponent (Bloque 2)', () => {
     expect(component.addTerm()).toBe(false);
     expect(component.watchedTerms().length).toBe(15);
     expect(component.clientValidationError()).toBe('::Preferences:Validation:MaxSerializedLength');
+    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
 
-    // 974 + 1 (';') + 49 = 1024 (límite exacto) -> debe aceptarse
+    // 974 + 1 (';') + 49 = 1024 (límite exacto) -> debe aceptarse y auto-guardar
     const exactBoundaryTerm = `t16${'b'.repeat(46)}`;
     expect(exactBoundaryTerm.length).toBe(49);
     component.termControl.setValue(exactBoundaryTerm);
@@ -253,9 +299,10 @@ describe('PreferencesComponent (Bloque 2)', () => {
       MAX_SERIALIZED_WATCHED_TERMS_LENGTH,
     );
     expect(component.clientValidationError()).toBeNull();
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledTimes(1);
   });
 
-  it('should add valid pending input text automatically when save() is triggered', () => {
+  it('should auto-save when toggling showAlertsOnScreen switch', () => {
     fixture.detectChanges();
     getMyPreferencesSubject.next({
       userId: 'user-1',
@@ -266,60 +313,11 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     const savedDto: DietaryPreferenceDto = {
       userId: 'user-1',
-      watchedTerms: ['gluten', 'mani'],
-      showAlertsOnScreen: true,
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: false,
+      lastModificationTime: '2026-11-23T20:00:00Z',
     };
-    serviceMock.updateMyPreferences.mockReturnValue(of(savedDto));
-
-    component.termControl.setValue('  Maní  ');
-    component.save();
-    fixture.detectChanges();
-
-    expect(serviceMock.updateMyPreferences).toHaveBeenCalledWith(
-      { watchedTerms: ['gluten', 'mani'], showAlertsOnScreen: true },
-      { skipHandleError: true },
-    );
-    expect(component.termControl.value).toBe('');
-    expect(component.watchedTerms()).toEqual(['gluten', 'mani']);
-    expect(component.clientValidationError()).toBeNull();
-    expect(component.saveSuccess()).toBe(true);
-  });
-
-  it('should cancel save() and show validation error when pending input text is invalid', () => {
-    fixture.detectChanges();
-    getMyPreferencesSubject.next({
-      userId: 'user-1',
-      watchedTerms: ['gluten'],
-      showAlertsOnScreen: true,
-    });
-    fixture.detectChanges();
-
-    // Término pendiente demasiado corto
-    component.termControl.setValue('a');
-    component.save();
-    fixture.detectChanges();
-
-    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
-    expect(component.isSaving()).toBe(false);
-    expect(component.clientValidationError()).toBe('::Preferences:Validation:TermLength');
-
-    // Término pendiente duplicado
-    component.termControl.setValue('GLUTEN');
-    component.save();
-    fixture.detectChanges();
-
-    expect(serviceMock.updateMyPreferences).not.toHaveBeenCalled();
-    expect(component.clientValidationError()).toBe('::Preferences:Validation:DuplicateTerm');
-  });
-
-  it('should toggle showAlertsOnScreen and save preferences successfully', () => {
-    fixture.detectChanges();
-    getMyPreferencesSubject.next({
-      userId: 'user-1',
-      watchedTerms: ['gluten'],
-      showAlertsOnScreen: true,
-    });
-    fixture.detectChanges();
+    serviceMock.updateMyPreferences.mockReturnValueOnce(of(savedDto));
 
     const switchEl = fixture.nativeElement.querySelector('#show-alerts-switch') as HTMLInputElement;
     expect(switchEl.checked).toBe(true);
@@ -328,29 +326,17 @@ describe('PreferencesComponent (Bloque 2)', () => {
     switchEl.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
-    expect(component.showAlertsOnScreen()).toBe(false);
-
-    const savedDto: DietaryPreferenceDto = {
-      userId: 'user-1',
-      watchedTerms: ['gluten'],
-      showAlertsOnScreen: false,
-      lastModificationTime: '2026-11-23T20:00:00Z',
-    };
-    serviceMock.updateMyPreferences.mockReturnValue(of(savedDto));
-
-    component.save();
-    fixture.detectChanges();
-
     expect(serviceMock.updateMyPreferences).toHaveBeenCalledWith(
       { watchedTerms: ['gluten'], showAlertsOnScreen: false },
       { skipHandleError: true },
     );
+    expect(component.showAlertsOnScreen()).toBe(false);
     expect(component.isSaving()).toBe(false);
     expect(component.saveSuccess()).toBe(true);
     expect(component.serverError()).toBeNull();
   });
 
-  it('should preserve edited chips and display serverError when save fails', () => {
+  it('should show saving indicator and prevent duplicate requests while an auto-save is in flight', () => {
     fixture.detectChanges();
     getMyPreferencesSubject.next({
       userId: 'user-1',
@@ -359,21 +345,107 @@ describe('PreferencesComponent (Bloque 2)', () => {
     });
     fixture.detectChanges();
 
+    const save$ = new Subject<DietaryPreferenceDto>();
+    serviceMock.updateMyPreferences.mockReturnValueOnce(save$.asObservable());
+
+    component.termControl.setValue('Soja');
+    expect(component.addTerm()).toBe(true);
+    fixture.detectChanges();
+
+    expect(component.isSaving()).toBe(true);
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledTimes(1);
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.preferences-saving-status')?.textContent).toContain('::Preferences:Saving');
+
+    // Acciones concurrentes mientras isSaving() === true deben ser ignoradas
+    component.termControl.setValue('Mani');
+    expect(component.addTerm()).toBe(false);
+    component.removeTerm('gluten');
+    component.setShowAlertsOnScreen(false);
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledTimes(1);
+
+    save$.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten', 'soja'],
+      showAlertsOnScreen: true,
+    });
+    save$.complete();
+    fixture.detectChanges();
+
+    expect(component.isSaving()).toBe(false);
+    expect(component.saveSuccess()).toBe(true);
+    expect(el.querySelector('.preferences-saving-status')).toBeNull();
+  });
+
+  it('should rollback watchedTerms, viewStatus, and input value when addTerm auto-save fails', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: [],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    serviceMock.updateMyPreferences.mockReturnValueOnce(throwError(() => new Error('HTTP 500')));
+
     component.termControl.setValue('Soja');
     component.addTerm();
-
-    serviceMock.updateMyPreferences.mockReturnValue(throwError(() => new Error('HTTP 500')));
-
-    component.save();
     fixture.detectChanges();
 
     expect(component.isSaving()).toBe(false);
     expect(component.saveSuccess()).toBe(false);
     expect(component.serverError()).toBe('::Preferences:SaveError');
-    expect(component.watchedTerms()).toEqual(['gluten', 'soja']);
+    expect(component.watchedTerms()).toEqual([]);
+    expect(component.viewStatus()).toBe('empty');
+    expect(component.termControl.value).toBe('Soja');
   });
 
-  it('should prevent default native form submission and add term chip when submitting the form', () => {
+  it('should rollback removed term and viewStatus when removeTerm auto-save fails', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    serviceMock.updateMyPreferences.mockReturnValueOnce(throwError(() => new Error('HTTP 500')));
+
+    component.removeTerm('gluten');
+    fixture.detectChanges();
+
+    expect(component.isSaving()).toBe(false);
+    expect(component.saveSuccess()).toBe(false);
+    expect(component.serverError()).toBe('::Preferences:SaveError');
+    expect(component.watchedTerms()).toEqual(['gluten']);
+    expect(component.viewStatus()).toBe('results');
+  });
+
+  it('should rollback showAlertsOnScreen when toggle auto-save fails', () => {
+    fixture.detectChanges();
+    getMyPreferencesSubject.next({
+      userId: 'user-1',
+      watchedTerms: ['gluten'],
+      showAlertsOnScreen: true,
+    });
+    fixture.detectChanges();
+
+    serviceMock.updateMyPreferences.mockReturnValueOnce(throwError(() => new Error('HTTP 500')));
+
+    const switchEl = fixture.nativeElement.querySelector('#show-alerts-switch') as HTMLInputElement;
+    switchEl.checked = false;
+    switchEl.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(component.isSaving()).toBe(false);
+    expect(component.saveSuccess()).toBe(false);
+    expect(component.serverError()).toBe('::Preferences:SaveError');
+    expect(component.showAlertsOnScreen()).toBe(true);
+    expect(switchEl.checked).toBe(true);
+  });
+
+  it('should prevent default native form submission, add term chip, and auto-save on submit', () => {
     fixture.detectChanges();
     getMyPreferencesSubject.next({
       userId: 'user-1',
@@ -397,6 +469,10 @@ describe('PreferencesComponent (Bloque 2)', () => {
     fixture.detectChanges();
 
     expect(submitEvent.defaultPrevented).toBe(true);
+    expect(serviceMock.updateMyPreferences).toHaveBeenCalledWith(
+      { watchedTerms: ['milk'], showAlertsOnScreen: true },
+      { skipHandleError: true },
+    );
     expect(component.watchedTerms()).toEqual(['milk']);
     expect(component.termControl.value).toBe('');
     expect(component.viewStatus()).toBe('results');
