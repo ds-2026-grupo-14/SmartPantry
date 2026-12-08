@@ -177,6 +177,22 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
         });
         books.ShouldNotBeNull();
 
+        // ProductAppService.GetListAsync must also whitelist Sorting and reject Dynamic LINQ injection
+        var maliciousProducts = await _productAppService.GetListAsync(new PagedAndSortedResultRequestDto
+        {
+            Sorting = "Invalid(); System.Environment.Exit(1)"
+        });
+        maliciousProducts.ShouldNotBeNull();
+
+        foreach (var validSort in new[] { "name asc", "name desc", "barcode asc", "barcode desc", "brand asc", "brand desc", "category asc", "category desc", "nutriscore asc", "nutriscore desc", "novagroup asc", "novagroup desc", "id asc", "id desc" })
+        {
+            var sorted = await _productAppService.GetListAsync(new PagedAndSortedResultRequestDto
+            {
+                Sorting = validSort
+            });
+            sorted.ShouldNotBeNull();
+        }
+
         // 2. Null or whitespace DownloadToken must throw AbpAuthorizationException (never ArgumentNullException 500)
         var authorNullEx = await Should.ThrowAsync<AbpAuthorizationException>(async () =>
             await _authorAppService.GetListAsExcelFileAsync(new AuthorExcelDownloadDto { DownloadToken = "   " }));

@@ -66,6 +66,8 @@ namespace SmartPantry;
     )]
 public class SmartPantryHttpApiHostModule : AbpModule
 {
+    private const long MaxResponseContentBufferBytes = 2 * 1024 * 1024;
+
     public override void PreConfigureServices(ServiceConfigurationContext context)
     {
         var hostingEnvironment = context.Services.GetHostingEnvironment();
@@ -409,7 +411,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
             client.DefaultRequestHeaders.UserAgent.Clear();
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent.Trim());
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
-            client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+            client.MaxResponseContentBufferSize = MaxResponseContentBufferBytes;
         });
     }
 

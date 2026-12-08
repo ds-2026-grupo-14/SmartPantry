@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using SmartPantry.Pantry;
@@ -37,6 +38,38 @@ public class ProductAppService :
 
     public override Task<PagedResultDto<ProductDto>> GetListAsync(PagedAndSortedResultRequestDto input)
         => base.GetListAsync(input);
+
+    protected override IQueryable<Product> ApplySorting(IQueryable<Product> query, PagedAndSortedResultRequestDto input)
+    {
+        var normalized = input.Sorting?.Trim();
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return query.OrderBy(x => x.Name).ThenBy(x => x.Id);
+        }
+
+        var parts = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var field = parts[0].ToLowerInvariant();
+        var descending = parts.Length > 1 && parts[1].Equals("desc", StringComparison.OrdinalIgnoreCase);
+
+        return (field, descending) switch
+        {
+            ("name", true) => query.OrderByDescending(x => x.Name).ThenBy(x => x.Id),
+            ("name", false) => query.OrderBy(x => x.Name).ThenBy(x => x.Id),
+            ("barcode", true) => query.OrderByDescending(x => x.Barcode).ThenBy(x => x.Id),
+            ("barcode", false) => query.OrderBy(x => x.Barcode).ThenBy(x => x.Id),
+            ("brand", true) => query.OrderByDescending(x => x.Brand).ThenBy(x => x.Id),
+            ("brand", false) => query.OrderBy(x => x.Brand).ThenBy(x => x.Id),
+            ("category", true) => query.OrderByDescending(x => x.Category).ThenBy(x => x.Id),
+            ("category", false) => query.OrderBy(x => x.Category).ThenBy(x => x.Id),
+            ("nutriscore", true) => query.OrderByDescending(x => x.NutriScore).ThenBy(x => x.Id),
+            ("nutriscore", false) => query.OrderBy(x => x.NutriScore).ThenBy(x => x.Id),
+            ("novagroup", true) => query.OrderByDescending(x => x.NovaGroup).ThenBy(x => x.Id),
+            ("novagroup", false) => query.OrderBy(x => x.NovaGroup).ThenBy(x => x.Id),
+            ("id", true) => query.OrderByDescending(x => x.Id),
+            ("id", false) => query.OrderBy(x => x.Id),
+            _ => query.OrderBy(x => x.Name).ThenBy(x => x.Id)
+        };
+    }
 
     [Authorize(SmartPantryPermissions.Products.Delete)]
     public override async Task DeleteAsync(Guid id)

@@ -102,9 +102,9 @@
         }
       }
       @case ('results') {
-        @if (deleteError()) {
+        @if (deleteError(); as errorKey) {
           <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
-            <span>{{ deleteError()! | abpLocalization }}</span>
+            <span>{{ errorKey | abpLocalization }}</span>
             <button
               type="button"
               class="btn-close"

@@ -428,6 +428,84 @@ public class AuditRegressionApplicationTests
         }
     }
 
+    [Fact]
+    public async Task DietaryPreferenceAppService_Should_Recover_On_Concurrent_Insert_Collision_And_Propagate_Cancellation()
+    {
+        var userId = Guid.NewGuid();
+        var concurrentEntity = new UserDietaryPreference(Guid.NewGuid(), userId, ["gluten"], showAlertsOnScreen: true);
+
+        var prefRepo = Substitute.For<IRepository<UserDietaryPreference, Guid>>();
+        var pantryRepo = Substitute.For<IRepository<PantryItem, Guid>>();
+        var productRepo = Substitute.For<IRepository<Product, Guid>>();
+        var warningRepo = Substitute.For<IRepository<PantryItemWarning, Guid>>();
+        pantryRepo.GetListAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<PantryItem, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<PantryItem>()));
+
+        // First FindAsync returns null -> triggers InsertAsync; InsertAsync throws unique-index collision -> second FindAsync returns concurrently inserted row!
+        prefRepo.FindAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<UserDietaryPreference, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult<UserDietaryPreference?>(null),
+                Task.FromResult<UserDietaryPreference?>(concurrentEntity));
+        prefRepo.InsertAsync(Arg.Any<UserDietaryPreference>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Simulated IX_AppUserDietaryPreferences_UserId unique violation"));
+        prefRepo.UpdateAsync(Arg.Any<UserDietaryPreference>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.Arg<UserDietaryPreference>()));
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.IsAuthenticated.Returns(true);
+        currentUser.Id.Returns(userId);
+
+        var uow = Substitute.For<IUnitOfWork>();
+        var uowManager = Substitute.For<IUnitOfWorkManager>();
+        uowManager.Begin(Arg.Any<AbpUnitOfWorkOptions>(), Arg.Any<bool>()).Returns(uow);
+
+        var lazyProvider = Substitute.For<IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetRequiredService<ICurrentUser>().Returns(currentUser);
+        lazyProvider.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(Volo.Abp.Guids.SimpleGuidGenerator.Instance);
+        lazyProvider.LazyGetRequiredService<IUnitOfWorkManager>().Returns(uowManager);
+
+        var service = new DietaryPreferenceAppService(
+            prefRepo,
+            pantryRepo,
+            productRepo,
+            new DietaryWarningManager(warningRepo))
+        {
+            LazyServiceProvider = lazyProvider
+        };
+
+        var result = await service.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+        {
+            WatchedTerms = ["Maní", "Lactosa"],
+            ShowAlertsOnScreen = false
+        });
+
+        result.WatchedTerms.ShouldBe(["mani", "lactosa"]);
+        result.ShowAlertsOnScreen.ShouldBeFalse();
+        await prefRepo.Received(1).UpdateAsync(concurrentEntity, autoSave: true, Arg.Any<CancellationToken>());
+
+        // OperationCanceledException must NOT be swallowed by concurrent-collision fallback
+        prefRepo.FindAsync(
+                Arg.Any<System.Linq.Expressions.Expression<Func<UserDietaryPreference, bool>>>(),
+                Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<UserDietaryPreference?>(null));
+        prefRepo.InsertAsync(Arg.Any<UserDietaryPreference>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new OperationCanceledException("Caller canceled"));
+
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            service.UpdateMyPreferencesAsync(new UpdateDietaryPreferenceDto
+            {
+                WatchedTerms = ["gluten"],
+                ShowAlertsOnScreen = true
+            }));
+    }
+
     private sealed class TestableExpirationWarningWorker : ExpirationWarningWorker
     {
         public TestableExpirationWarningWorker(AbpAsyncTimer timer, IServiceScopeFactory scopeFactory)
