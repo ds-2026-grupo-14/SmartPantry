@@ -216,32 +216,27 @@ public class DietaryWarningManager : DomainService
         string normalizedIngredients,
         string normalizedAllergens)
     {
-        if ((!string.IsNullOrEmpty(normalizedAllergens) && normalizedAllergens.Contains(term, StringComparison.Ordinal)) ||
-            (!string.IsNullOrEmpty(normalizedIngredients) && normalizedIngredients.Contains(term, StringComparison.Ordinal)))
+        if (AllergenEquivalences.TryGetValue(term, out var equivalents))
         {
-            return true;
-        }
+            foreach (var candidate in equivalents)
+            {
+                if (ContainsWholeTerm(normalizedAllergens, candidate) ||
+                    ContainsWholeTerm(normalizedIngredients, candidate))
+                {
+                    return true;
+                }
+            }
 
-        if (!AllergenEquivalences.TryGetValue(term, out var equivalents))
-        {
             return false;
         }
 
-        foreach (var candidate in equivalents)
-        {
-            if (ContainsWholeTerm(normalizedAllergens, candidate) ||
-                ContainsWholeTerm(normalizedIngredients, candidate))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return (!string.IsNullOrEmpty(normalizedAllergens) && normalizedAllergens.Contains(term, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(normalizedIngredients) && normalizedIngredients.Contains(term, StringComparison.Ordinal));
     }
 
     private static bool ContainsWholeTerm(string text, string candidate)
     {
-        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(candidate))
+        if (string.IsNullOrEmpty(text))
         {
             return false;
         }
@@ -281,8 +276,8 @@ public class DietaryWarningManager : DomainService
 
         RegisterEquivalenceGroup(
             map,
-            triggers: ["mani", "cacahuete", "cacahuetes", "cacahuate", "cacahuates", "peanut", "peanuts", "en:peanuts"],
-            candidates: ["en:peanuts", "peanuts", "peanut", "mani", "cacahuete", "cacahuetes", "cacahuate", "cacahuates"]);
+            triggers: ["mani", "manies", "cacahuete", "cacahuetes", "cacahuate", "cacahuates", "peanut", "peanuts", "en:peanuts"],
+            candidates: ["en:peanuts", "peanuts", "peanut", "mani", "manies", "cacahuete", "cacahuetes", "cacahuate", "cacahuates"]);
 
         RegisterEquivalenceGroup(
             map,

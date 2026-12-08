@@ -410,6 +410,7 @@ public class DietaryWarningManagerTests
     [InlineData("sulfitos", "Uva fermentada", "en:sulphur-dioxide-and-sulphites", "sulfitos")]
     [InlineData("milk", "Leche descremada", "none", "milk")]
     [InlineData("peanuts", "Pasta de maní tostado", "none", "peanuts")]
+    [InlineData("maní", "Maníes tostados salados", "none", "mani")]
     public void Should_Match_Cross_Language_And_OpenFoodFacts_Allergen_Equivalences_Returning_User_Term(
         string userTerm,
         string ingredients,
@@ -442,8 +443,11 @@ public class DietaryWarningManagerTests
 
     [Theory]
     [InlineData("frutos secos", "Aceite vegetal, sal", "en:peanuts")]
+    [InlineData("nuts", "Aceite vegetal, sal", "en:peanuts")]
     [InlineData("huevo", "Veggie burger with eggplant", "none")]
+    [InlineData("egg", "Veggie burger with eggplant", "none")]
     [InlineData("pescado", "Caldo de verduras", "en:shellfish")]
+    [InlineData("fish", "Caldo de verduras", "en:shellfish")]
     [InlineData("lactosa", "Azúcar, manteca de cacao, pasta de avellanas", "en:nuts")]
     public void Should_Avoid_False_Positive_Substring_Collisions_In_Allergen_Equivalences(
         string userTerm,

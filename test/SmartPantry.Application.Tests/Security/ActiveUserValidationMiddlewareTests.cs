@@ -334,6 +334,42 @@ public class ActiveUserValidationMiddlewareTests
         await authService.DidNotReceiveWithAnyArgs().SignOutAsync(default!, default, default);
     }
 
+    [Fact]
+    public async Task InvokeAsync_Should_Fallback_To_Cookie_Delete_When_SignOutAsync_Throws_InvalidOperationException()
+    {
+        var userId = Guid.NewGuid();
+
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.Id.Returns(userId);
+
+        var userRepository = Substitute.For<IIdentityUserRepository>();
+        userRepository.FindAsync(userId, false, Arg.Any<CancellationToken>()).Returns((IdentityUser?)null);
+
+        var principalAccessor = Substitute.For<ICurrentPrincipalAccessor>();
+        var authService = Substitute.For<IAuthenticationService>();
+        authService
+            .SignOutAsync(Arg.Any<HttpContext>(), Arg.Any<string?>(), Arg.Any<AuthenticationProperties?>())
+            .Returns<Task>(_ => throw new InvalidOperationException("Scheme does not support sign-out."));
+
+        var services = new ServiceCollection()
+            .AddSingleton(authService)
+            .BuildServiceProvider();
+
+        var middleware = new ActiveUserValidationMiddleware(currentUser, userRepository, principalAccessor);
+        var context = CreateAuthenticatedContext(userId, "/Account/Login", withBearerHeader: false);
+        context.RequestServices = services;
+
+        var nextCalled = false;
+        await middleware.InvokeAsync(context, _ =>
+        {
+            nextCalled = true;
+            return Task.CompletedTask;
+        });
+
+        nextCalled.ShouldBeTrue();
+        context.Response.Headers.SetCookie.ToString().ShouldContain(".AspNetCore.Identity.Application=");
+    }
+
     private static DefaultHttpContext CreateAuthenticatedContext(
         Guid userId,
         string path = "/api/app/pantry",
