@@ -46,4 +46,8 @@ export const APP_ROUTES: Routes = [
       requiredPolicy: 'SmartPantry.IntegrationMetrics',
     },
   },
+  {
+    path: '**',
+    redirectTo: '',
+  },
 ];

@@ -2,13 +2,13 @@ import { Pipe, PipeTransform } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import {
   LIST_QUERY_DEBOUNCE_TIME,
   LocalizationPipe,
   LocalizationService,
 } from '@abp/ng.core';
-import { ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ModalCloseDirective, ModalComponent } from '@abp/ng.theme.shared';
 import { Component, Directive, EventEmitter, Input, Output } from '@angular/core';
 import {
   IntegrationMetricsComponent,
@@ -29,10 +29,13 @@ import {
   trimmedRequiredValidator,
 } from './catalog/catalog.helpers';
 import {
+  MAX_QUANTITY,
   PantryComponent,
   calendarDateValidator,
   customUnitGroupValidator,
 } from './pantry/pantry.component';
+import { ProductDetailModalComponent } from './catalog/product-detail-modal/product-detail-modal.component';
+import { ExternalProductDto } from './proxy/external-product-catalog';
 import { PantryItemState, PantryService } from './proxy/pantry';
 import { ProductService } from './proxy/products';
 import {
@@ -95,6 +98,9 @@ class DictionaryLocalizationPipe implements PipeTransform {
 })
 class StubModalComponent {
   @Input() visible = false;
+  @Input() busy = false;
+  @Input() options?: unknown;
+  @Input() suppressUnsavedChangesWarning = false;
   @Output() visibleChange = new EventEmitter<boolean>();
 }
 
@@ -486,5 +492,244 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     component.save();
     expect(prefServiceMock.updateMyPreferences).not.toHaveBeenCalled();
     expect(component.clientValidationError()).not.toBeNull();
+  });
+
+  it('Audit regressions: PantryComponent MAX_QUANTITY, busy modal locks, and delete double-submit/error recovery', async () => {
+    const deleteSubject = new Subject<void>();
+    const pantryServiceMock = {
+      getList: vi.fn(() =>
+        of({
+          items: [
+            {
+              id: 'item-audit-1',
+              productId: 'prod-1',
+              productName: 'Aceite',
+              quantity: 1,
+              unit: 'l',
+              state: PantryItemState.Active,
+            },
+          ],
+          totalCount: 1,
+        }),
+      ),
+      create: vi.fn(),
+      update: vi.fn(),
+      consume: vi.fn(),
+      delete: vi.fn(() => deleteSubject.asObservable()),
+    };
+    const confirmationMock = {
+      warn: vi.fn(() => of(Confirmation.Status.confirm)),
+    };
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [PantryComponent],
+      providers: [
+        { provide: LIST_QUERY_DEBOUNCE_TIME, useValue: 0 },
+        { provide: PantryService, useValue: pantryServiceMock },
+        {
+          provide: ProductService,
+          useValue: { getList: vi.fn(() => of({ items: [], totalCount: 0 })) },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: new BehaviorSubject(convertToParamMap({})).asObservable(),
+            snapshot: { queryParamMap: convertToParamMap({}) },
+          },
+        },
+        { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
+        { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: LocalizationService, useValue: { instant: vi.fn((k: string) => k) } },
+      ],
+    })
+      .overrideComponent(PantryComponent, {
+        remove: { imports: [LocalizationPipe, ModalComponent, ModalCloseDirective] },
+        add: { imports: [DictionaryLocalizationPipe, StubModalComponent, StubModalCloseDirective] },
+      })
+      .compileComponents();
+
+    const fixture = TestBed.createComponent(PantryComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // 1. MAX_QUANTITY enforced in both Create and Edit forms
+    component.openCreateModal();
+    component.createForm().patchValue({ quantity: MAX_QUANTITY });
+    expect(component.createForm().get('quantity')?.hasError('max')).toBe(false);
+    component.createForm().patchValue({ quantity: MAX_QUANTITY + 0.01 });
+    expect(component.createForm().get('quantity')?.hasError('max')).toBe(true);
+
+    const item = component.pantryItems()[0];
+    component.edit(item);
+    component.form().patchValue({ quantity: MAX_QUANTITY });
+    expect(component.form().get('quantity')?.hasError('max')).toBe(false);
+    component.form().patchValue({ quantity: 1_000_000_000_000 });
+    expect(component.form().get('quantity')?.hasError('max')).toBe(true);
+
+    // 2. Modal close blocked while saving/consuming/creating, allowed once idle
+    component.isCreating.set(true);
+    component.onCreateModalVisibleChange(false);
+    expect(component.isCreateModalOpen()).toBe(true);
+    component.isCreating.set(false);
+    component.onCreateModalVisibleChange(false);
+    expect(component.isCreateModalOpen()).toBe(false);
+
+    component.isSaving.set(true);
+    component.onEditModalVisibleChange(false);
+    expect(component.isModalOpen()).toBe(true);
+    component.isSaving.set(false);
+    component.serverError.set('::Pantry:SaveError');
+    component.onEditModalVisibleChange(false);
+    expect(component.isModalOpen()).toBe(false);
+    expect(component.serverError()).toBeNull();
+
+    component.openConsumeModal(item);
+    component.isConsuming.set(true);
+    component.onConsumeModalVisibleChange(false);
+    expect(component.isConsumeModalOpen()).toBe(true);
+    component.isConsuming.set(false);
+    component.consumeServerError.set('::Pantry:SaveError');
+    component.onConsumeModalVisibleChange(false);
+    expect(component.isConsumeModalOpen()).toBe(false);
+    expect(component.consumeServerError()).toBeNull();
+
+    // 3. Delete blocks concurrent double-submit and sets deleteError cleanly on failure
+    component.delete(item);
+    expect(component.isDeleting()).toBe(true);
+    expect(pantryServiceMock.delete).toHaveBeenCalledTimes(1);
+
+    component.delete(item); // Must be ignored while in flight
+    expect(pantryServiceMock.delete).toHaveBeenCalledTimes(1);
+
+    deleteSubject.error(new Error('500 Server Error'));
+    expect(component.isDeleting()).toBe(false);
+    expect(component.deleteError()).toBe('::Pantry:DeleteError');
+
+    // Retry after failure works cleanly
+    pantryServiceMock.delete.mockReturnValueOnce(throwError(() => new Error('Still failing')));
+    component.delete(item);
+    expect(pantryServiceMock.delete).toHaveBeenCalledTimes(2);
+    expect(component.isDeleting()).toBe(false);
+  });
+
+  it('Audit regressions: PreferencesComponent blocks mutations while saving and cancels stale overlapping loads', async () => {
+    const firstLoad$ = new Subject<{ watchedTerms: string[]; showAlertsOnScreen: boolean }>();
+    const secondLoad$ = new Subject<{ watchedTerms: string[]; showAlertsOnScreen: boolean }>();
+    const save$ = new Subject<{ watchedTerms: string[]; showAlertsOnScreen: boolean }>();
+    const prefServiceMock = {
+      getMyPreferences: vi
+        .fn()
+        .mockReturnValueOnce(firstLoad$.asObservable())
+        .mockReturnValueOnce(secondLoad$.asObservable()),
+      updateMyPreferences: vi.fn(() => save$.asObservable()),
+    };
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [PreferencesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: DietaryPreferenceService, useValue: prefServiceMock },
+      ],
+    })
+      .overrideComponent(PreferencesComponent, {
+        remove: { imports: [LocalizationPipe] },
+        add: { imports: [DictionaryLocalizationPipe] },
+      })
+      .compileComponents();
+
+    const fixture = TestBed.createComponent(PreferencesComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // Overlapping second load must cancel stale first load via switchMap
+    component.loadPreferences();
+    secondLoad$.next({ watchedTerms: ['soja'], showAlertsOnScreen: true });
+    secondLoad$.complete();
+    firstLoad$.next({ watchedTerms: ['stale-term'], showAlertsOnScreen: false });
+    firstLoad$.complete();
+    expect(component.watchedTerms()).toEqual(['soja']);
+    expect(component.showAlertsOnScreen()).toBe(true);
+
+    // While saving, addTerm(), removeTerm(), and setShowAlertsOnScreen() must be blocked
+    component.save();
+    expect(component.isSaving()).toBe(true);
+
+    component.termControl.setValue('mani');
+    expect(component.addTerm()).toBe(false);
+    expect(component.watchedTerms()).toEqual(['soja']);
+
+    component.removeTerm('soja');
+    expect(component.watchedTerms()).toEqual(['soja']);
+
+    component.setShowAlertsOnScreen(false);
+    expect(component.showAlertsOnScreen()).toBe(true);
+
+    save$.next({ watchedTerms: ['soja'], showAlertsOnScreen: true });
+    save$.complete();
+    expect(component.isSaving()).toBe(false);
+  });
+
+  it('Audit regressions: IntegrationMetrics dateRangeValidator enforces 1900..2100 bounds and ProductDetailModal preserves broken image state across same-URL updates', async () => {
+    const outOfRangeLow = new FormGroup({
+      fromDate: new FormControl('0001-01-01'),
+      toDate: new FormControl('2026-01-01'),
+    });
+    expect(dateRangeValidator(outOfRangeLow)).toEqual({ invalidDateRange: true });
+
+    const outOfRangeHigh = new FormGroup({
+      fromDate: new FormControl('2026-01-01'),
+      toDate: new FormControl('9999-12-31'),
+    });
+    expect(dateRangeValidator(outOfRangeHigh)).toEqual({ invalidDateRange: true });
+
+    const validBounds = new FormGroup({
+      fromDate: new FormControl('1900-01-01'),
+      toDate: new FormControl('2100-12-31'),
+    });
+    expect(dateRangeValidator(validBounds)).toBeNull();
+
+    // ProductDetailModal preserves imageLoadFailed when saved product keeps the same imageUrl
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ProductDetailModalComponent],
+    })
+      .overrideComponent(ProductDetailModalComponent, {
+        remove: { imports: [LocalizationPipe, ModalComponent, ModalCloseDirective] },
+        add: { imports: [DictionaryLocalizationPipe, StubModalComponent, StubModalCloseDirective] },
+      })
+      .compileComponents();
+
+    const modalFixture = TestBed.createComponent(ProductDetailModalComponent);
+    const modal = modalFixture.componentInstance;
+    const baseProduct: ExternalProductDto = {
+      barcode: '7791234567890',
+      name: 'Yogur',
+      imageUrl: 'https://images.example.test/broken.jpg',
+    };
+
+    modalFixture.componentRef.setInput('product', baseProduct);
+    modalFixture.componentRef.setInput('visible', true);
+    modalFixture.detectChanges();
+
+    modal.onImageError();
+    expect(modal.imageLoadFailed()).toBe(true);
+
+    // Same imageUrl after save (new object reference with internalProductId) -> must NOT flicker/reset
+    modalFixture.componentRef.setInput('product', {
+      ...baseProduct,
+      internalProductId: 'saved-id-1',
+    });
+    modalFixture.detectChanges();
+    expect(modal.imageLoadFailed()).toBe(true);
+
+    // Different imageUrl -> MUST reset imageLoadFailed
+    modalFixture.componentRef.setInput('product', {
+      ...baseProduct,
+      imageUrl: 'https://images.example.test/other.jpg',
+    });
+    modalFixture.detectChanges();
+    expect(modal.imageLoadFailed()).toBe(false);
   });
 });

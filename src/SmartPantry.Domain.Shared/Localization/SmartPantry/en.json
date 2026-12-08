@@ -310,6 +310,11 @@
     "Pantry:Warning:ExpiredOn": "Expired on {0}",
     "Pantry:Warning:ExpiringSoonOn": "Expiring soon on {0}",
     "Pantry:Warning:DietaryMatch": "Informational warning: match detected with your preferences: {0}",
-    "Pantry:Warning:DietaryUnverifiable": "Unverifiable: missing ingredient or allergen data to evaluate against your preferences."
+    "Pantry:Warning:DietaryUnverifiable": "Unverifiable: missing ingredient or allergen data to evaluate against your preferences.",
+    "SmartPantry:Product:InUseByPantry": "Cannot delete a product that is referenced in at least one pantry.",
+    "SmartPantry:PantryItem:InvalidState": "The pantry item state is invalid.",
+    "Pantry:Validation:QuantityMax": "Quantity cannot exceed the maximum allowed value.",
+    "Pantry:DeleteError": "Could not delete the pantry item. Please try again.",
+    "Metrics:RangePresetsAriaLabel": "Date range presets"
   }
 }

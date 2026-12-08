@@ -159,10 +159,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             throw new BusinessException(SmartPantryDomainErrorCodes.CannotEditClosedPantryItem);
         }
 
-        item.SetQuantity(input.Quantity);
-        item.SetUnit(input.Unit);
-        item.SetExpirationDate(input.ExpirationDate?.Date);
-        item.SetPrivateNotes(input.PrivateNotes);
+        item.UpdateDetails(
+            input.Quantity,
+            input.Unit,
+            input.ExpirationDate?.Date,
+            input.PrivateNotes);
 
         await _pantryItemRepository.UpdateAsync(item, autoSave: true);
 

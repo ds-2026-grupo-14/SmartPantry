@@ -77,7 +77,7 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
                 }
                 else if (context.Request.Cookies.ContainsKey(IdentityApplicationCookieName) && !context.Response.HasStarted)
                 {
-                    context.Response.Cookies.Delete(IdentityApplicationCookieName);
+                    DeleteIdentityCookie(context);
                 }
 
                 if (ShouldPassThroughAsAnonymous(context.Request.Path))
@@ -163,8 +163,21 @@ public class ActiveUserValidationMiddleware : IMiddleware, ITransientDependency
         {
             if (!context.Response.HasStarted)
             {
-                context.Response.Cookies.Delete(IdentityApplicationCookieName);
+                DeleteIdentityCookie(context);
             }
         }
+    }
+
+    private static void DeleteIdentityCookie(HttpContext context)
+    {
+        context.Response.Cookies.Delete(
+            IdentityApplicationCookieName,
+            new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                Secure = context.Request.IsHttps,
+                SameSite = SameSiteMode.Lax
+            });
     }
 }

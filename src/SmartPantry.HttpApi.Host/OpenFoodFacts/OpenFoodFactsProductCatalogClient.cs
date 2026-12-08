@@ -91,9 +91,12 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         }
 
         var trimmedQuery = query.Trim();
-        var safeMaxResultCount = maxResultCount <= 0 ? 10 : maxResultCount;
+        var safeMaxResultCount = Math.Clamp(
+            maxResultCount <= 0 ? ExternalCatalogConsts.DefaultSearchMaxResultCount : maxResultCount,
+            ExternalCatalogConsts.MinSearchMaxResultCount,
+            ExternalCatalogConsts.MaxSearchMaxResultCount);
         var safeSkipCount = skipCount < 0 ? 0 : skipCount;
-        var page = (safeSkipCount / safeMaxResultCount) + 1;
+        var page = (int)Math.Min(((long)safeSkipCount / safeMaxResultCount) + 1L, int.MaxValue);
 
         var searchBaseUrl = string.IsNullOrWhiteSpace(_options.SearchBaseUrl)
             ? "https://search.openfoodfacts.org/"
@@ -200,24 +203,28 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             shouldLog = false;
             throw;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
             outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
+            _logger.LogWarning(ex, "Open Food Facts request timed out ({OperationType}).", operationType);
             throw new ServiceUnavailableException();
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException ex)
         {
             outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
+            _logger.LogWarning(ex, "Open Food Facts HTTP request failed ({OperationType}, Status={StatusCode}).", operationType, httpStatusCode);
             throw new ServiceUnavailableException();
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
             outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
+            _logger.LogWarning(ex, "Open Food Facts returned malformed JSON ({OperationType}).", operationType);
             throw new ServiceUnavailableException();
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException ex)
         {
             outcomeStatus = ExternalApiConsts.Outcomes.ServiceUnavailable;
+            _logger.LogWarning(ex, "Open Food Facts returned unsupported content type ({OperationType}).", operationType);
             throw new ServiceUnavailableException();
         }
         finally
@@ -287,6 +294,11 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         }
 
         var value = status.Value;
+        if (value.ValueKind == JsonValueKind.False)
+        {
+            return true;
+        }
+
         if (value.ValueKind == JsonValueKind.Number)
         {
             return value.TryGetInt32(out var numericStatus) && numericStatus == 0;
@@ -296,6 +308,9 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         {
             var textStatus = value.GetString()?.Trim();
             return string.Equals(textStatus, "failure", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(textStatus, "failure_with_errors", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(textStatus, "error", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(textStatus, "product_not_found", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(textStatus, "0", StringComparison.Ordinal);
         }
 

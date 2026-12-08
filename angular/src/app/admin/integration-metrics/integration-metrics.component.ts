@@ -18,6 +18,9 @@ import {
 export type MetricsViewStatus = 'loading' | 'error' | 'empty' | 'results';
 export type DateRangePreset = '24h' | '7d' | '30d' | 'custom';
 
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2100;
+
 function isValidCalendarDateString(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) {
@@ -29,6 +32,8 @@ function isValidCalendarDateString(value: string): boolean {
   const day = Number(match[3]);
   const parsed = new Date(year, month - 1, day);
   return (
+    year >= MIN_YEAR &&
+    year <= MAX_YEAR &&
     parsed.getFullYear() === year &&
     parsed.getMonth() === month - 1 &&
     parsed.getDate() === day

@@ -42,8 +42,7 @@ public class AuthorAppService : ApplicationService, IAuthorAppService
     public async Task<PagedResultDto<AuthorDto>> GetListAsync(PagedAndSortedResultRequestDto input)
     {
         var queryable = await _repository.GetQueryableAsync();
-        var query = queryable
-            .OrderBy(input.Sorting.IsNullOrWhiteSpace() ? "Name" : input.Sorting)
+        var query = ApplySorting(queryable, input.Sorting)
             .Skip(input.SkipCount)
             .Take(input.MaxResultCount);
 
@@ -82,14 +81,21 @@ public class AuthorAppService : ApplicationService, IAuthorAppService
     [AllowAnonymous]
     public async Task<IRemoteStreamContent> GetListAsExcelFileAsync(AuthorExcelDownloadDto input)
     {
-        var downloadToken = await _excelDownloadTokenCache.GetAsync(input.DownloadToken);
-        if (downloadToken == null || input.DownloadToken != downloadToken.Token)
+        if (string.IsNullOrWhiteSpace(input.DownloadToken))
         {
-            throw new AbpAuthorizationException("Invalid download token: " + input.DownloadToken);
+            throw new AbpAuthorizationException("Invalid download token.");
         }
 
+        var downloadToken = await _excelDownloadTokenCache.GetAsync(input.DownloadToken);
+        if (downloadToken == null || !string.Equals(input.DownloadToken, downloadToken.Token, StringComparison.Ordinal))
+        {
+            throw new AbpAuthorizationException("Invalid download token.");
+        }
+
+        await _excelDownloadTokenCache.RemoveAsync(input.DownloadToken);
+
         var queryable = await _repository.GetQueryableAsync();
-        var query = queryable.OrderBy(input.Sorting.IsNullOrWhiteSpace() ? "Name" : input.Sorting);
+        var query = ApplySorting(queryable, input.Sorting);
         var authors = await AsyncExecuter.ToListAsync(query);
 
         var memoryStream = new MemoryStream();
@@ -101,6 +107,36 @@ public class AuthorAppService : ApplicationService, IAuthorAppService
             "Authors.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         );
+    }
+
+    private static IOrderedQueryable<Author> ApplySorting(IQueryable<Author> query, string? sorting)
+    {
+        if (!string.IsNullOrWhiteSpace(sorting))
+        {
+            var parts = sorting.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length is 1 or 2)
+            {
+                var direction = parts.Length == 2 ? parts[1].ToLowerInvariant() : "asc";
+                if (direction is "asc" or "desc")
+                {
+                    var isDesc = direction == "desc";
+                    var ordered = parts[0].ToLowerInvariant() switch
+                    {
+                        "name" => isDesc ? query.OrderByDescending(x => x.Name) : query.OrderBy(x => x.Name),
+                        "birthdate" => isDesc ? query.OrderByDescending(x => x.BirthDate) : query.OrderBy(x => x.BirthDate),
+                        "creationtime" => isDesc ? query.OrderByDescending(x => x.CreationTime) : query.OrderBy(x => x.CreationTime),
+                        _ => null
+                    };
+
+                    if (ordered is not null)
+                    {
+                        return ordered;
+                    }
+                }
+            }
+        }
+
+        return query.OrderBy(x => x.Name);
     }
 
     public async Task<DownloadTokenResultDto> GetDownloadTokenAsync()

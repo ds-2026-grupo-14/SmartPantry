@@ -70,6 +70,7 @@ const MAX_UNIT_LENGTH = 32;
 const MAX_PRIVATE_NOTES_LENGTH = 500;
 const MAX_PRODUCTS_RESULT_COUNT = 1000;
 const MIN_POSITIVE_QUANTITY = 0.01;
+export const MAX_QUANTITY = 999_999_999_999.99;
 const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
 const EXPIRATION_WARNING_TYPE = 'Expiration';
@@ -143,6 +144,7 @@ export class PantryComponent {
   readonly maxUnitLength = MAX_UNIT_LENGTH;
   readonly maxPrivateNotesLength = MAX_PRIVATE_NOTES_LENGTH;
   readonly minPositiveQuantity = MIN_POSITIVE_QUANTITY;
+  readonly maxQuantity = MAX_QUANTITY;
   readonly otherUnitOption = OTHER_UNIT_OPTION;
   readonly stateFilterOptions: ReadonlyArray<{ value: PantryItemState; labelKey: string }> = [
     { value: PantryItemState.Active, labelKey: '::Pantry:State:Active' },
@@ -216,6 +218,8 @@ export class PantryComponent {
   isConsumeModalOpen = signal(false);
   isConsuming = signal(false);
   consumeServerError = signal<string | null>(null);
+  isDeleting = signal(false);
+  deleteError = signal<string | null>(null);
 
   private productsLoadSub?: Subscription;
   private pendingPreselectProductId: string | null = null;
@@ -225,7 +229,10 @@ export class PantryComponent {
 
     this.list.query$
       .pipe(
-        tap(() => this.viewStatus.set('loading')),
+        tap(() => {
+          this.viewStatus.set('loading');
+          this.deleteError.set(null);
+        }),
         switchMap(query => {
           const baseQuery = query as PagedAndSortedResultRequestDto;
           const input: GetPantryListInput = {
@@ -473,10 +480,34 @@ export class PantryComponent {
   }
 
   onCreateModalVisibleChange(visible: boolean): void {
+    if (!visible && this.isCreating()) {
+      return;
+    }
     this.isCreateModalOpen.set(visible);
     if (!visible) {
       this.productsLoadSub?.unsubscribe();
       this.pendingPreselectProductId = null;
+      this.createServerError.set(null);
+    }
+  }
+
+  onEditModalVisibleChange(visible: boolean): void {
+    if (!visible && this.isSaving()) {
+      return;
+    }
+    this.isModalOpen.set(visible);
+    if (!visible) {
+      this.serverError.set(null);
+    }
+  }
+
+  onConsumeModalVisibleChange(visible: boolean): void {
+    if (!visible && this.isConsuming()) {
+      return;
+    }
+    this.isConsumeModalOpen.set(visible);
+    if (!visible) {
+      this.consumeServerError.set(null);
     }
   }
 
@@ -555,29 +586,32 @@ export class PantryComponent {
 
     this.isCreating.set(true);
     this.createServerError.set(null);
-    this.pantryService.create(input, { skipHandleError: true }).subscribe({
-      next: () => {
-        this.isCreating.set(false);
-        this.isCreateModalOpen.set(false);
-        if (this.list.page > 0) {
-          this.list.page = 0;
-        } else {
-          this.list.get();
-        }
-      },
-      error: () => {
-        // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
-        this.isCreating.set(false);
-        this.createServerError.set('::Pantry:SaveError');
-      },
-    });
+    this.pantryService
+      .create(input, { skipHandleError: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.isCreating.set(false);
+          this.isCreateModalOpen.set(false);
+          if (this.list.page > 0) {
+            this.list.page = 0;
+          } else {
+            this.list.get();
+          }
+        },
+        error: () => {
+          // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
+          this.isCreating.set(false);
+          this.createServerError.set('::Pantry:SaveError');
+        },
+      });
   }
 
   private buildCreateForm(): FormGroup {
     return this.fb.group(
       {
         productId: [{ value: '', disabled: true }, [Validators.required]],
-        quantity: [null, [Validators.min(MIN_POSITIVE_QUANTITY)]],
+        quantity: [null, [Validators.min(MIN_POSITIVE_QUANTITY), Validators.max(MAX_QUANTITY)]],
         unitSelection: [''],
         unit: ['', [Validators.maxLength(MAX_UNIT_LENGTH)]],
         expirationDate: [null, [calendarDateValidator]],
@@ -662,7 +696,10 @@ export class PantryComponent {
     this.form.set(
       this.fb.group(
         {
-          quantity: [item.quantity ?? null, [Validators.min(MIN_POSITIVE_QUANTITY)]],
+          quantity: [
+            item.quantity ?? null,
+            [Validators.min(MIN_POSITIVE_QUANTITY), Validators.max(MAX_QUANTITY)],
+          ],
           unitSelection: [resolvedUnit.unitSelection],
           unit: [resolvedUnit.unit, [Validators.maxLength(MAX_UNIT_LENGTH)]],
           expirationDate: [
@@ -695,18 +732,21 @@ export class PantryComponent {
 
     this.isSaving.set(true);
     this.serverError.set(null);
-    this.pantryService.update(item.id, input, { skipHandleError: true }).subscribe({
-      next: () => {
-        this.isSaving.set(false);
-        this.isModalOpen.set(false);
-        this.list.get();
-      },
-      error: () => {
-        // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
-        this.isSaving.set(false);
-        this.serverError.set('::Pantry:SaveError');
-      },
-    });
+    this.pantryService
+      .update(item.id, input, { skipHandleError: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.isSaving.set(false);
+          this.isModalOpen.set(false);
+          this.list.get();
+        },
+        error: () => {
+          // Se conservan los datos ingresados en el formulario ante el rechazo del servidor.
+          this.isSaving.set(false);
+          this.serverError.set('::Pantry:SaveError');
+        },
+      });
   }
 
   markAsConsumed(item: PantryItemDto): void {
@@ -716,6 +756,7 @@ export class PantryComponent {
     if (this.isItemExpired(item)) {
       this.confirmation
         .warn('::Pantry:ConsumeExpiredWarningMessage', '::Pantry:ConsumeExpiredWarningTitle')
+        .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe(status => {
           if (status === Confirmation.Status.confirm) {
             this.openConsumeModal(item);
@@ -748,36 +789,55 @@ export class PantryComponent {
 
     this.isConsuming.set(true);
     this.consumeServerError.set(null);
-    this.pantryService.consume(item.id, input, { skipHandleError: true }).subscribe({
-      next: () => {
-        // El registro se conserva como historial (Regla de Negocio 6); recargamos para respetar orden y filtros.
-        this.isConsuming.set(false);
-        this.isConsumeModalOpen.set(false);
-        this.list.get();
-      },
-      error: () => {
-        this.isConsuming.set(false);
-        this.consumeServerError.set('::Pantry:SaveError');
-      },
-    });
+    this.pantryService
+      .consume(item.id, input, { skipHandleError: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          // El registro se conserva como historial (Regla de Negocio 6); recargamos para respetar orden y filtros.
+          this.isConsuming.set(false);
+          this.isConsumeModalOpen.set(false);
+          this.list.get();
+        },
+        error: () => {
+          this.isConsuming.set(false);
+          this.consumeServerError.set('::Pantry:SaveError');
+        },
+      });
   }
 
   delete(item: PantryItemDto) {
-    if (!item.id) {
+    if (!item.id || this.isDeleting()) {
       return;
     }
     const id = item.id;
     this.confirmation
       .warn('::Pantry:DeleteConfirmationMessage', '::Pantry:DeleteConfirmationTitle')
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(status => {
         if (status === Confirmation.Status.confirm) {
-          this.pantryService.delete(id).subscribe(() => {
-            if (this.pantryItems().length === 1 && this.list.page > 0) {
-              this.list.page = this.list.page - 1;
-            } else {
-              this.list.get();
-            }
-          });
+          if (this.isDeleting()) {
+            return;
+          }
+          this.isDeleting.set(true);
+          this.deleteError.set(null);
+          this.pantryService
+            .delete(id, { skipHandleError: true })
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: () => {
+                this.isDeleting.set(false);
+                if (this.pantryItems().length === 1 && this.list.page > 0) {
+                  this.list.page = this.list.page - 1;
+                } else {
+                  this.list.get();
+                }
+              },
+              error: () => {
+                this.isDeleting.set(false);
+                this.deleteError.set('::Pantry:DeleteError');
+              },
+            });
         }
       });
   }

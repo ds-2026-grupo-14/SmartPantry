@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using SmartPantry.Pantry;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -20,9 +21,14 @@ public class ProductAppService :
         UpdateProductDto>,
     IProductAppService
 {
-    public ProductAppService(IRepository<Product, Guid> repository)
+    private readonly IRepository<PantryItem, Guid>? _pantryItemRepository;
+
+    public ProductAppService(
+        IRepository<Product, Guid> repository,
+        IRepository<PantryItem, Guid>? pantryItemRepository = null)
         : base(repository)
     {
+        _pantryItemRepository = pantryItemRepository;
     }
 
     public override Task<ProductDto> GetAsync(Guid id)
@@ -31,8 +37,18 @@ public class ProductAppService :
     public override Task<PagedResultDto<ProductDto>> GetListAsync(PagedAndSortedResultRequestDto input)
         => base.GetListAsync(input);
 
-    public override Task DeleteAsync(Guid id)
-        => base.DeleteAsync(id);
+    public override async Task DeleteAsync(Guid id)
+    {
+        if (_pantryItemRepository is not null &&
+            await _pantryItemRepository.AnyAsync(x => x.ProductId == id))
+        {
+            throw new BusinessException(
+                SmartPantryDomainErrorCodes.ProductInUseByPantry,
+                "No se puede eliminar un producto que está referenciado en al menos una despensa.");
+        }
+
+        await base.DeleteAsync(id);
+    }
 
     public override async Task<ProductDto> CreateAsync(CreateProductDto input)
     {

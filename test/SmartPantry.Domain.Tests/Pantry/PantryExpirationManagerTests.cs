@@ -142,7 +142,7 @@ public class PantryExpirationManagerTests
         warning.WarningType.ShouldBe(PantryWarningConsts.ExpirationWarningType);
         warning.IsActive.ShouldBeTrue();
         warning.Message.ShouldContain("Próximo a vencer el");
-        warning.Message.ShouldContain(_referenceDate.AddDays(2).ToString("dd/MM/yyyy"));
+        warning.Message.ShouldContain(_referenceDate.AddDays(2).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class PantryExpirationManagerTests
         var item = CreatePantryItem(product.Id, _referenceDate.AddDays(1));
 
         await _manager.ProcessExpirationsAsync(_referenceDate);
-        _warningsDb[0].Message.ShouldContain(_referenceDate.AddDays(1).ToString("dd/MM/yyyy"));
+        _warningsDb[0].Message.ShouldContain(_referenceDate.AddDays(1).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
 
         // Se cambia la fecha de vencimiento a 2 días
         item.SetExpirationDate(_referenceDate.AddDays(2));
@@ -196,7 +196,7 @@ public class PantryExpirationManagerTests
         await _manager.ProcessExpirationsAsync(_referenceDate);
 
         _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].Message.ShouldContain(_referenceDate.AddDays(2).ToString("dd/MM/yyyy"));
+        _warningsDb[0].Message.ShouldContain(_referenceDate.AddDays(2).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class PantryExpirationManagerTests
         warning.PantryItemId.ShouldBe(targetItem.Id);
         warning.WarningType.ShouldBe(PantryWarningConsts.ExpirationWarningType);
         warning.IsActive.ShouldBeTrue();
-        warning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1):dd/MM/yyyy}");
+        warning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
 
         await _warningRepository.Received(1).InsertAsync(
             Arg.Is<PantryItemWarning>(w => w.PantryItemId == targetItem.Id),
@@ -338,14 +338,14 @@ public class PantryExpirationManagerTests
         _warningsDb.Count.ShouldBe(2);
         var expirationWarning = _warningsDb.Single(w => w.WarningType == PantryWarningConsts.ExpirationWarningType);
         expirationWarning.IsActive.ShouldBeTrue();
-        expirationWarning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1):dd/MM/yyyy}");
+        expirationWarning.Message.ShouldBe($"Próximo a vencer el {_referenceDate.AddDays(1).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
 
         // 2. Cambia a fecha vencida -> actualiza el mensaje
         item.SetExpirationDate(_referenceDate.AddDays(-1));
         await _manager.SyncItemExpirationWarningAsync(item, product.Category, _referenceDate, autoSave: true);
 
         expirationWarning.IsActive.ShouldBeTrue();
-        expirationWarning.Message.ShouldBe($"Vencido el {_referenceDate.AddDays(-1):dd/MM/yyyy}");
+        expirationWarning.Message.ShouldBe($"Vencido el {_referenceDate.AddDays(-1).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
 
         // 3. Al consumir el ítem -> desactiva únicamente la advertencia de vencimiento
         item.Consume();

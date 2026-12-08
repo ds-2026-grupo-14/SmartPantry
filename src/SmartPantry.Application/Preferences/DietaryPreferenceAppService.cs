@@ -9,6 +9,7 @@ using SmartPantry.Products;
 using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Uow;
 using Volo.Abp.Users;
 
 namespace SmartPantry.Preferences;
@@ -65,7 +66,27 @@ public class DietaryPreferenceAppService : SmartPantryAppService, IDietaryPrefer
                 input.WatchedTerms,
                 input.ShowAlertsOnScreen);
 
-            await _preferenceRepository.InsertAsync(entity, autoSave: true);
+            try
+            {
+                using (var insertUow = UnitOfWorkManager.Begin(new AbpUnitOfWorkOptions(), requiresNew: true))
+                {
+                    await _preferenceRepository.InsertAsync(entity, autoSave: true);
+                    await insertUow.CompleteAsync();
+                }
+            }
+            catch (Exception)
+            {
+                var concurrentEntity = await _preferenceRepository.FindAsync(x => x.UserId == currentUserId);
+                if (concurrentEntity is null)
+                {
+                    throw;
+                }
+
+                concurrentEntity.SetWatchedTerms(input.WatchedTerms);
+                concurrentEntity.SetShowAlertsOnScreen(input.ShowAlertsOnScreen);
+                await _preferenceRepository.UpdateAsync(concurrentEntity, autoSave: true);
+                entity = concurrentEntity;
+            }
         }
         else
         {
