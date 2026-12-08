@@ -183,6 +183,11 @@ public class PantryAppService : SmartPantryAppService, IPantryAppService
             return await MapToDtoAsync(item);
         }
 
+        if (item.State == PantryItemState.Discarded)
+        {
+            throw new BusinessException(SmartPantryDomainErrorCodes.CannotEditClosedPantryItem);
+        }
+
         var effectiveConsumedDate = (input?.ConsumedDate ?? _expirationManager.GetArgentinaLocalDate()).Date;
         item.Consume(effectiveConsumedDate);
 

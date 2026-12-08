@@ -22,9 +22,9 @@ export function normalizeDietaryTerm(value: string): string {
   return value
     .replaceAll(';', '')
     .trim()
-    .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\p{Mn}/gu, '')
+    .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim()
     .normalize('NFC');

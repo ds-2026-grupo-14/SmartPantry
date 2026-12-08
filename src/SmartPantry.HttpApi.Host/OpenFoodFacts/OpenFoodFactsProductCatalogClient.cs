@@ -114,7 +114,7 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             trimmedQuery.Length,
             ct => _httpClient.PostAsJsonAsync(searchUri, request, ct),
             allowNotFound: false,
-            isFoundPredicate: res => res?.Hits is not null && res.Hits.Count > 0,
+            isFoundPredicate: res => HasValidHit(res?.Hits),
             cancellationToken);
 
         if (jsonResult?.Hits is null || jsonResult.Hits.Count == 0)
@@ -261,6 +261,24 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
         }
     }
 
+    private static bool HasValidHit(IReadOnlyList<OpenFoodFactsProduct>? hits)
+    {
+        if (hits is null || hits.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var hit in hits)
+        {
+            if (!string.IsNullOrWhiteSpace(hit.Code))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool IsFailureStatus(JsonElement? status)
     {
         if (!status.HasValue || status.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
@@ -368,7 +386,11 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
 
     private static string? NormalizeImageUrl(string? imageFrontUrl, string? imageUrlFallback)
     {
-        var candidate = !string.IsNullOrWhiteSpace(imageFrontUrl) ? imageFrontUrl : imageUrlFallback;
+        return TryNormalizeHttpsUrl(imageFrontUrl) ?? TryNormalizeHttpsUrl(imageUrlFallback);
+    }
+
+    private static string? TryNormalizeHttpsUrl(string? candidate)
+    {
         var trimmed = candidate?.Trim();
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > ProductConsts.MaxImageUrlLength)
         {

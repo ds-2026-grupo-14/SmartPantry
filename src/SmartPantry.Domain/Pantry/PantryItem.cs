@@ -73,7 +73,9 @@ public class PantryItem : AuditedAggregateRoot<Guid>
 
     public void SetQuantity(decimal? quantity)
     {
-        if (quantity.HasValue && quantity.Value < PantryConsts.MinPositiveQuantityDecimal)
+        if (quantity.HasValue &&
+            (quantity.Value < PantryConsts.MinPositiveQuantityDecimal ||
+             quantity.Value > PantryConsts.MaxQuantityDecimal))
         {
             throw new BusinessException("SmartPantry:PantryItem:InvalidQuantity", "La cantidad debe ser mayor a 0.");
         }

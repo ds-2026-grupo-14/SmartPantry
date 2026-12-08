@@ -18,9 +18,29 @@ import {
 export type MetricsViewStatus = 'loading' | 'error' | 'empty' | 'results';
 export type DateRangePreset = '24h' | '7d' | '30d' | 'custom';
 
+function isValidCalendarDateString(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return false;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(year, month - 1, day);
+  return (
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+}
+
 export function dateRangeValidator(group: AbstractControl): ValidationErrors | null {
   const from = group.get('fromDate')?.value as string | null | undefined;
   const to = group.get('toDate')?.value as string | null | undefined;
+  if ((from && !isValidCalendarDateString(from)) || (to && !isValidCalendarDateString(to))) {
+    return { invalidDateRange: true };
+  }
   if (from && to && from > to) {
     return { invalidDateRange: true };
   }
@@ -120,8 +140,17 @@ export class IntegrationMetricsComponent {
     const fromValue = this.filterForm.controls.fromDate.value;
     const toValue = this.filterForm.controls.toDate.value;
 
-    const fromUtc = fromValue ? new Date(`${fromValue}T00:00:00`).toISOString() : null;
-    const toUtc = toValue ? new Date(`${toValue}T23:59:59.999`).toISOString() : null;
+    const fromDate = fromValue ? new Date(`${fromValue}T00:00:00`) : null;
+    const toDate = toValue ? new Date(`${toValue}T23:59:59.999`) : null;
+    if (
+      (fromDate && Number.isNaN(fromDate.getTime())) ||
+      (toDate && Number.isNaN(toDate.getTime()))
+    ) {
+      return;
+    }
+
+    const fromUtc = fromDate ? fromDate.toISOString() : null;
+    const toUtc = toDate ? toDate.toISOString() : null;
 
     this.activePreset.set('custom');
     this.triggerLoad({ fromUtc, toUtc });
