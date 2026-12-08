@@ -71,7 +71,7 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     const profileLink = el.querySelector<HTMLAnchorElement>('a.account-profile-link');
     expect(profileLink).not.toBeNull();
-    expect(profileLink?.getAttribute('href')).toBe('/account/manage-profile');
+    expect(profileLink?.getAttribute('href')).toBe('/account/manage');
   });
 
   it('should display error state and recover when retry() is triggered', () => {

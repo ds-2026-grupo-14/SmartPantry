@@ -74,6 +74,12 @@ const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
 const EXPIRATION_WARNING_TYPE = 'Expiration';
 const DIETARY_WARNING_TYPE = 'DietaryPreference';
+const EXPIRED_WARNING_REGEX = /^Vencido el (\d{2}\/\d{2}\/\d{4})$/;
+const EXPIRING_SOON_WARNING_REGEX = /^Próximo a vencer el (\d{2}\/\d{2}\/\d{4})$/;
+const DIETARY_MATCH_WARNING_REGEX =
+  /^Advertencia informativa: coincidencia detectada con sus preferencias:\s*(.+)$/;
+const DIETARY_UNVERIFIABLE_WARNING_REGEX =
+  /^No verificable:\s*faltan datos de ingredientes o alérgenos para contrastar con sus preferencias\.?$/;
 const OTHER_UNIT_OPTION = '__OTHER__';
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
@@ -351,6 +357,34 @@ export class PantryComponent {
 
   isExpirationWarning(warning: PantryWarningDto): boolean {
     return warning.warningType === EXPIRATION_WARNING_TYPE;
+  }
+
+  parseWarningLocalization(warning: PantryWarningDto): { key: string; param?: string } | null {
+    const raw = warning.message?.trim();
+    if (!raw) {
+      return null;
+    }
+
+    const expiredMatch = EXPIRED_WARNING_REGEX.exec(raw);
+    if (expiredMatch) {
+      return { key: '::Pantry:Warning:ExpiredOn', param: expiredMatch[1] };
+    }
+
+    const expiringSoonMatch = EXPIRING_SOON_WARNING_REGEX.exec(raw);
+    if (expiringSoonMatch) {
+      return { key: '::Pantry:Warning:ExpiringSoonOn', param: expiringSoonMatch[1] };
+    }
+
+    const dietaryMatch = DIETARY_MATCH_WARNING_REGEX.exec(raw);
+    if (dietaryMatch) {
+      return { key: '::Pantry:Warning:DietaryMatch', param: dietaryMatch[1] };
+    }
+
+    if (DIETARY_UNVERIFIABLE_WARNING_REGEX.test(raw)) {
+      return { key: '::Pantry:Warning:DietaryUnverifiable' };
+    }
+
+    return null;
   }
 
   hasPrivateNotes(item: PantryItemDto): boolean {

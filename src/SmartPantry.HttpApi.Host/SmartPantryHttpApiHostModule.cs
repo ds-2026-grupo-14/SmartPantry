@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartPantry.OpenFoodFacts;
 using SmartPantry.ExternalProductCatalog;
 using SmartPantry.RateLimiting;
+using SmartPantry.Security;
 using SmartPantry.Workers;
 using Volo.Abp.BackgroundWorkers;
 using System.Linq;
@@ -312,6 +313,7 @@ public class SmartPantryHttpApiHostModule : AbpModule
 
         app.UseUnitOfWork();
         app.UseDynamicClaims();
+        app.UseMiddleware<ActiveUserValidationMiddleware>();
         app.UseAuthorization();
         app.UseRateLimiter();
 

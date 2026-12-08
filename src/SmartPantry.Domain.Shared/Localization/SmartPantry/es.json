@@ -92,7 +92,7 @@
     "Catalog:DietaryStatus:Compatible": "Sin coincidencias con sus preferencias configuradas",
     "Catalog:DietaryStatus:Warning": "Advertencia informativa: coincidencia detectada con sus preferencias",
     "Catalog:DietaryStatus:Unverifiable": "No verificable: faltan datos de ingredientes o alérgenos",
-    "Catalog:DietaryStatus:NotConfigured": "Preferencias alimentarias no configuradas",
+    "Catalog:DietaryStatus:NotConfigured": "Alertas alimentarias desactivadas o sin preferencias configuradas",
     "Catalog:ProductName": "Nombre del producto",
     "Catalog:ProductNamePlaceholder": "Ingrese el nombre del producto",
     "Catalog:Validation:ProductNameRequired": "Debe ingresar un nombre para guardar el producto.",
@@ -287,6 +287,13 @@
     "DietaryAlert:Evaluation:WarningMessage": "Advertencia informativa: se detectaron coincidencias con sus preferencias configuradas ({0}). Esta información proviene de Open Food Facts y no constituye diagnóstico médico.",
     "DietaryAlert:Evaluation:UnverifiableMessage": "No verificable: el proveedor externo no informa la totalidad de ingredientes o alérgenos para descartar coincidencias con sus preferencias.",
     "DietaryAlert:Evaluation:CompatibleMessage": "Sin coincidencias detectadas con sus preferencias configuradas. Esta información es estrictamente informativa y no constituye diagnóstico médico.",
-    "DietaryAlert:SourceAttribution": "Fuente: Open Food Facts (ODbL). Información estrictamente orientativa, no constituye diagnóstico médico."
+    "DietaryAlert:SourceAttribution": "Fuente: Open Food Facts (ODbL). Información estrictamente orientativa, no constituye diagnóstico médico.",
+    "Footer:About": "Acerca de",
+    "Footer:Privacy": "Privacidad",
+    "Footer:Contact": "Contacto",
+    "Pantry:Warning:ExpiredOn": "Vencido el {0}",
+    "Pantry:Warning:ExpiringSoonOn": "Próximo a vencer el {0}",
+    "Pantry:Warning:DietaryMatch": "Advertencia informativa: coincidencia detectada con sus preferencias: {0}",
+    "Pantry:Warning:DietaryUnverifiable": "No verificable: faltan datos de ingredientes o alérgenos para contrastar con sus preferencias."
   }
 }

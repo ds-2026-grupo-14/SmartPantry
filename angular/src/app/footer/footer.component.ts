@@ -1,7 +1,9 @@
+import { LocalizationPipe } from '@abp/ng.core';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 @Component({
   selector: 'abp-footer',
+  imports: [LocalizationPipe],
   template: `
     <div class="lpx-footbar-container end-0">
       <div class="lpx-footbar">
@@ -12,9 +14,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
           <a href="https://volosoft.com/" target="_blank">Volosoft</a>
         </div>
         <div class="lpx-footbar-solo-links">
-          <a href="#">About</a>
-          <a href="#">Privacy</a>
-          <a href="#">Contact</a>
+          <a href="#">{{ '::Footer:About' | abpLocalization }}</a>
+          <a href="#">{{ '::Footer:Privacy' | abpLocalization }}</a>
+          <a href="#">{{ '::Footer:Contact' | abpLocalization }}</a>
         </div>
       </div>
     </div>

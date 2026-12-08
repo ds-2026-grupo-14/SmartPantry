@@ -100,7 +100,7 @@
     "Catalog:DietaryStatus:Compatible": "No matches with your configured preferences",
     "Catalog:DietaryStatus:Warning": "Informational warning: match detected with your preferences",
     "Catalog:DietaryStatus:Unverifiable": "Unverifiable: missing ingredient or allergen data",
-    "Catalog:DietaryStatus:NotConfigured": "Dietary preferences not configured",
+    "Catalog:DietaryStatus:NotConfigured": "Dietary alerts disabled or no preferences configured",
     "Catalog:ProductName": "Product name",
     "Catalog:ProductNamePlaceholder": "Enter the product name",
     "Catalog:Validation:ProductNameRequired": "You must enter a name to save the product.",
@@ -295,6 +295,13 @@
     "DietaryAlert:Evaluation:WarningMessage": "Informational warning: matches were detected with your configured preferences ({0}). This information comes from Open Food Facts and does not constitute medical advice.",
     "DietaryAlert:Evaluation:UnverifiableMessage": "Unverifiable: the external provider does not report complete ingredients or allergens to rule out matches with your preferences.",
     "DietaryAlert:Evaluation:CompatibleMessage": "No matches detected with your configured preferences. This information is strictly informational and does not constitute medical advice.",
-    "DietaryAlert:SourceAttribution": "Source: Open Food Facts (ODbL). Strictly informational, not medical advice."
+    "DietaryAlert:SourceAttribution": "Source: Open Food Facts (ODbL). Strictly informational, not medical advice.",
+    "Footer:About": "About",
+    "Footer:Privacy": "Privacy",
+    "Footer:Contact": "Contact",
+    "Pantry:Warning:ExpiredOn": "Expired on {0}",
+    "Pantry:Warning:ExpiringSoonOn": "Expiring soon on {0}",
+    "Pantry:Warning:DietaryMatch": "Informational warning: match detected with your preferences: {0}",
+    "Pantry:Warning:DietaryUnverifiable": "Unverifiable: missing ingredient or allergen data to evaluate against your preferences."
   }
 }

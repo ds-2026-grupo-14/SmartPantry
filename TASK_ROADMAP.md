@@ -98,7 +98,7 @@ Los requerimientos faltantes y parciales se dividen en **4 bloques verticales au
   - **Criterio de cierre:** Tests de integración obligatorios (`EfCoreDietaryPreferenceAppServiceTests.cs`) comprobando aislamiento entre usuarios, evaluación `Warning` vs `Unverifiable` e idempotencia en `AppPantryItemWarnings`.
 
 - [x] **B2-T05 — Verificación y Extensión Opcional de Perfil de Usuario (`RF-02`)**
-  - **Acción:** Verificar localización completa (`es`/`en`) y funcionamiento del flujo nativo `/account/manage-profile` (nombre visible y correo). Implementar endpoint liviano de avatar opcional sobre `Volo.Abp.BlobStoring` (`ProfilePictureContainer` -> `GET/PUT /api/app/profile-picture`) o documentar formalmente en `docs/` la cobertura acordada con el equipo, sin duplicar las pantallas nativas de ABP Account.
+  - **Acción:** Verificar localización completa (`es`/`en`) y funcionamiento del flujo nativo `/account/manage` (nombre visible y correo). Implementar endpoint liviano de avatar opcional sobre `Volo.Abp.BlobStoring` (`ProfilePictureContainer` -> `GET/PUT /api/app/profile-picture`) o documentar formalmente en `docs/` la cobertura acordada con el equipo, sin duplicar las pantallas nativas de ABP Account.
   - **Criterio de cierre:** Actualización de perfil comprobada de punta a punta con sesión real.
 
 - [x] **B2-T06 — Pantalla `PreferencesComponent` (`/preferences`) y Componente `<app-dietary-alert>` (`RF-03`, `RF-12`)**
