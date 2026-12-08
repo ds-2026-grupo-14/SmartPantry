@@ -20,7 +20,11 @@
     <!-- Barra de filtros temporales -->
     <div class="metrics-filters mb-4 p-3 border rounded bg-light-subtle">
       <div class="d-flex flex-wrap align-items-end justify-content-between gap-3">
-        <div class="btn-group btn-group-sm" role="group" aria-label="Date range presets">
+        <div
+          class="btn-group btn-group-sm"
+          role="group"
+          [attr.aria-label]="'::Metrics:RangePresetsAriaLabel' | abpLocalization"
+        >
           <button
             type="button"
             class="btn"
@@ -62,6 +66,8 @@
             <input
               id="metricsFromDate"
               type="date"
+              min="1900-01-01"
+              max="2100-12-31"
               class="form-control form-control-sm"
               formControlName="fromDate"
             />
@@ -74,6 +80,8 @@
             <input
               id="metricsToDate"
               type="date"
+              min="1900-01-01"
+              max="2100-12-31"
               class="form-control form-control-sm"
               formControlName="toDate"
             />

@@ -102,6 +102,18 @@
         }
       }
       @case ('results') {
+        @if (deleteError()) {
+          <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+            <span>{{ deleteError()! | abpLocalization }}</span>
+            <button
+              type="button"
+              class="btn-close"
+              [attr.aria-label]="'::Pantry:Cancel' | abpLocalization"
+              (click)="deleteError.set(null)"
+            ></button>
+          </div>
+        }
+
         @if (hasActiveDietaryWarnings()) {
           <div class="mb-3">
             <app-medical-disclaimer [compact]="true" />
@@ -253,6 +265,7 @@
                     </button>
                   }
                   <button type="button" class="btn btn-outline-danger btn-sm"
+                    [disabled]="isDeleting()"
                     [title]="'::Pantry:Delete' | abpLocalization" (click)="delete(item)">
                     <i class="fa fa-trash"></i>
                   </button>
@@ -391,7 +404,7 @@
                     <i class="fa fa-check me-1"></i>{{ '::Pantry:MarkAsConsumed' | abpLocalization }}
                   </button>
                 }
-                <button type="button" class="btn btn-outline-danger btn-sm" (click)="delete(item)">
+                <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="isDeleting()" (click)="delete(item)">
                   <i class="fa fa-trash me-1"></i>{{ '::Pantry:Delete' | abpLocalization }}
                 </button>
               </div>
@@ -428,7 +441,7 @@
   </ng-template>
 </div>
 
-<abp-modal [visible]="isModalOpen()" (visibleChange)="isModalOpen.set($event)">
+<abp-modal [visible]="isModalOpen()" [busy]="isSaving()" (visibleChange)="onEditModalVisibleChange($event)">
   <ng-template #abpHeader>
     <h3>{{ '::Pantry:EditItem' | abpLocalization }}: {{ selectedItem()?.productName }}</h3>
   </ng-template>
@@ -441,11 +454,13 @@
 
       <div class="mt-2">
         <label for="pantry-quantity" class="form-label">{{ '::Pantry:Quantity' | abpLocalization }}</label>
-        <input id="pantry-quantity" type="number" min="0.01" step="0.01" class="form-control"
+        <input id="pantry-quantity" type="number" min="0.01" [attr.max]="maxQuantity" step="0.01" class="form-control"
           formControlName="quantity"
           [class.is-invalid]="form().get('quantity')?.invalid && form().get('quantity')?.touched" />
         @if (form().get('quantity')?.hasError('min')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityPositive' | abpLocalization }}</div>
+        } @else if (form().get('quantity')?.hasError('max')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityMax' | abpLocalization }}</div>
         }
       </div>
 
@@ -539,7 +554,7 @@
   </ng-template>
 </abp-modal>
 
-<abp-modal [visible]="isConsumeModalOpen()" (visibleChange)="isConsumeModalOpen.set($event)">
+<abp-modal [visible]="isConsumeModalOpen()" [busy]="isConsuming()" (visibleChange)="onConsumeModalVisibleChange($event)">
   <ng-template #abpHeader>
     <h3>{{ '::Pantry:ConsumeModalTitle' | abpLocalization }}: {{ consumingItem()?.productName }}</h3>
   </ng-template>
@@ -590,7 +605,7 @@
   </ng-template>
 </abp-modal>
 
-<abp-modal [visible]="isCreateModalOpen()" (visibleChange)="onCreateModalVisibleChange($event)">
+<abp-modal [visible]="isCreateModalOpen()" [busy]="isCreating()" (visibleChange)="onCreateModalVisibleChange($event)">
   <ng-template #abpHeader>
     <h3>{{ '::Pantry:AddItem' | abpLocalization }}</h3>
   </ng-template>
@@ -648,6 +663,7 @@
           id="create-pantry-quantity"
           type="number"
           min="0.01"
+          [attr.max]="maxQuantity"
           step="0.01"
           class="form-control"
           formControlName="quantity"
@@ -655,6 +671,8 @@
         />
         @if (createForm().get('quantity')?.hasError('min')) {
           <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityPositive' | abpLocalization }}</div>
+        } @else if (createForm().get('quantity')?.hasError('max')) {
+          <div class="invalid-feedback d-block">{{ '::Pantry:Validation:QuantityMax' | abpLocalization }}</div>
         }
       </div>
 

@@ -23,11 +23,12 @@ public class PantryItemWarning : AuditedAggregateRoot<Guid>
         string message,
         bool isActive = true) : base(id)
     {
-        PantryItemId = Check.NotNull(pantryItemId, nameof(pantryItemId));
         if (pantryItemId == Guid.Empty)
         {
             throw new BusinessException("SmartPantry:PantryItemWarning:InvalidPantryItemId", "El PantryItemId no puede ser vacío.");
         }
+
+        PantryItemId = pantryItemId;
 
         WarningType = Check.NotNullOrWhiteSpace(warningType, nameof(warningType), PantryWarningConsts.MaxWarningTypeLength);
         Message = Check.NotNullOrWhiteSpace(message, nameof(message), PantryWarningConsts.MaxMessageLength);

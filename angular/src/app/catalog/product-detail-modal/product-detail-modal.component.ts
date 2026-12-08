@@ -64,6 +64,8 @@ export class ProductDetailModalComponent {
   readonly categoryOptions = SELECTABLE_ITEM_CATEGORIES;
 
   readonly imageLoadFailed = signal(false);
+  private lastImageUrl: string | null | undefined = undefined;
+  private wasVisible = false;
 
   readonly showImage = computed(
     () => hasNonEmptyText(this.product()?.imageUrl) && !this.imageLoadFailed(),
@@ -98,11 +100,22 @@ export class ProductDetailModalComponent {
       const currentProduct = this.product();
       const isOpen = this.visible();
 
-      if (!isOpen && !currentProduct) {
-        return;
+      if (!isOpen) {
+        this.wasVisible = false;
+        if (!currentProduct) {
+          this.lastImageUrl = undefined;
+          return;
+        }
       }
 
-      this.imageLoadFailed.set(false);
+      const currentImageUrl = currentProduct?.imageUrl ?? null;
+      if (currentImageUrl !== this.lastImageUrl || (isOpen && !this.wasVisible)) {
+        this.imageLoadFailed.set(false);
+        this.lastImageUrl = currentImageUrl;
+      }
+      if (isOpen) {
+        this.wasVisible = true;
+      }
 
       const nameControl = this.saveForm.controls.name;
       if (!hasNonEmptyText(currentProduct?.name)) {

@@ -9,6 +9,9 @@ namespace SmartPantry.Preferences;
 
 public class UpdateDietaryPreferenceDto : IValidatableObject
 {
+    private const int MaxRawWatchedTermsInputCount = 100;
+    private const int MaxRawTermInputLength = 512;
+
     public List<string> WatchedTerms { get; set; } = new();
 
     public bool ShowAlertsOnScreen { get; set; } = true;
@@ -23,6 +26,18 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
         var localizer = validationContext.GetService(typeof(IStringLocalizer<SmartPantryResource>))
             as IStringLocalizer<SmartPantryResource>;
 
+        if (WatchedTerms.Count > MaxRawWatchedTermsInputCount)
+        {
+            yield return new ValidationResult(
+                Localize(
+                    localizer,
+                    "Preferences:Validation:TooManyWatchedTerms",
+                    "You cannot configure more than {0} watched terms.",
+                    PreferenceConsts.MaxWatchedTermsCount),
+                new[] { nameof(WatchedTerms) });
+            yield break;
+        }
+
         var uniqueNormalizedTerms = new HashSet<string>(StringComparer.Ordinal);
         var totalSerializedLength = 0;
         var hasTooShortError = false;
@@ -32,6 +47,23 @@ public class UpdateDietaryPreferenceDto : IValidatableObject
         {
             if (string.IsNullOrWhiteSpace(rawTerm))
             {
+                continue;
+            }
+
+            if (rawTerm.Length > MaxRawTermInputLength)
+            {
+                if (!hasTooLongError)
+                {
+                    hasTooLongError = true;
+                    yield return new ValidationResult(
+                        Localize(
+                            localizer,
+                            "Preferences:Validation:TermTooLong",
+                            "Each watched term cannot exceed {0} characters.",
+                            PreferenceConsts.MaxTermLength),
+                        new[] { nameof(WatchedTerms) });
+                }
+
                 continue;
             }
 

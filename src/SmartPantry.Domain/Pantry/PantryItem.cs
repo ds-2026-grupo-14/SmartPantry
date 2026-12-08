@@ -31,18 +31,23 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         string? privateNotes = null,
         DateTime? consumedDate = null) : base(id)
     {
-        UserId = Check.NotNull(userId, nameof(userId));
         if (userId == Guid.Empty)
         {
             throw new BusinessException("SmartPantry:PantryItem:InvalidUserId", "El UserId no puede ser vacío.");
         }
 
-        ProductId = Check.NotNull(productId, nameof(productId));
         if (productId == Guid.Empty)
         {
             throw new BusinessException("SmartPantry:PantryItem:InvalidProductId", "El ProductId no puede ser vacío.");
         }
 
+        if (!Enum.IsDefined(typeof(PantryItemState), state))
+        {
+            throw new BusinessException(SmartPantryDomainErrorCodes.InvalidPantryItemState, "El estado del ítem de despensa no es válido.");
+        }
+
+        UserId = userId;
+        ProductId = productId;
         SetExpirationDate(expirationDate);
         State = state;
         SetQuantity(quantity);
@@ -53,6 +58,45 @@ public class PantryItem : AuditedAggregateRoot<Guid>
             ValidateConsumedDate(consumedDate.Value);
             ConsumedDate = consumedDate.Value.Date;
         }
+    }
+
+    public void UpdateDetails(
+        decimal? quantity,
+        string? unit,
+        DateTime? expirationDate,
+        string? privateNotes)
+    {
+        if (quantity.HasValue &&
+            (quantity.Value < PantryConsts.MinPositiveQuantityDecimal ||
+             quantity.Value > PantryConsts.MaxQuantityDecimal))
+        {
+            throw new BusinessException("SmartPantry:PantryItem:InvalidQuantity", "La cantidad debe ser mayor a 0.");
+        }
+
+        var normalizedUnit = unit?.Trim();
+        if (!string.IsNullOrEmpty(normalizedUnit) && normalizedUnit.Length > PantryConsts.MaxUnitLength)
+        {
+            throw new BusinessException("SmartPantry:PantryItem:UnitTooLong", $"La unidad no puede superar los {PantryConsts.MaxUnitLength} caracteres.");
+        }
+
+        if (expirationDate.HasValue)
+        {
+            ValidateCalendarYear(
+                expirationDate.Value,
+                "SmartPantry:PantryItem:InvalidExpirationDate",
+                "La fecha de vencimiento debe ser una fecha válida del calendario.");
+        }
+
+        var normalizedNotes = privateNotes?.Trim();
+        if (!string.IsNullOrEmpty(normalizedNotes) && normalizedNotes.Length > PantryConsts.MaxPrivateNotesLength)
+        {
+            throw new BusinessException("SmartPantry:PantryItem:NotesTooLong", $"La nota privada no puede superar los {PantryConsts.MaxPrivateNotesLength} caracteres.");
+        }
+
+        Quantity = quantity;
+        Unit = string.IsNullOrEmpty(normalizedUnit) ? null : normalizedUnit;
+        ExpirationDate = expirationDate?.Date;
+        PrivateNotes = string.IsNullOrEmpty(normalizedNotes) ? null : normalizedNotes;
     }
 
     public void SetExpirationDate(DateTime? expirationDate)

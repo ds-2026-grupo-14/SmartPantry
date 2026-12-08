@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
 import { DietaryPreferenceService, UpdateDietaryPreferenceDto } from '../proxy/preferences';
 
@@ -40,6 +41,7 @@ export function normalizeDietaryTerm(value: string): string {
 export class PreferencesComponent {
   private readonly dietaryPreferenceService = inject(DietaryPreferenceService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly loadTrigger$ = new Subject<void>();
 
   readonly maxWatchedTerms = MAX_WATCHED_TERMS;
   readonly minTermLength = MIN_TERM_LENGTH;
@@ -60,29 +62,37 @@ export class PreferencesComponent {
   });
 
   constructor() {
+    this.loadTrigger$
+      .pipe(
+        tap(() => {
+          this.viewStatus.set('loading');
+          this.serverError.set(null);
+          this.clientValidationError.set(null);
+          this.saveSuccess.set(false);
+        }),
+        switchMap(() =>
+          this.dietaryPreferenceService.getMyPreferences({ skipHandleError: true }).pipe(
+            tap(res => {
+              const terms = [...(res.watchedTerms ?? [])];
+              this.watchedTerms.set(terms);
+              this.showAlertsOnScreen.set(res.showAlertsOnScreen ?? true);
+              this.viewStatus.set(terms.length > 0 ? 'results' : 'empty');
+            }),
+            catchError(() => {
+              this.viewStatus.set('error');
+              return of(null);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+
     this.loadPreferences();
   }
 
   loadPreferences(): void {
-    this.viewStatus.set('loading');
-    this.serverError.set(null);
-    this.clientValidationError.set(null);
-    this.saveSuccess.set(false);
-
-    this.dietaryPreferenceService
-      .getMyPreferences({ skipHandleError: true })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: res => {
-          const terms = [...(res.watchedTerms ?? [])];
-          this.watchedTerms.set(terms);
-          this.showAlertsOnScreen.set(res.showAlertsOnScreen ?? true);
-          this.viewStatus.set(terms.length > 0 ? 'results' : 'empty');
-        },
-        error: () => {
-          this.viewStatus.set('error');
-        },
-      });
+    this.loadTrigger$.next();
   }
 
   retry(): void {
@@ -90,6 +100,10 @@ export class PreferencesComponent {
   }
 
   addTerm(): boolean {
+    if (this.isSaving()) {
+      return false;
+    }
+
     this.saveSuccess.set(false);
     this.serverError.set(null);
 
@@ -126,6 +140,10 @@ export class PreferencesComponent {
   }
 
   removeTerm(term: string): void {
+    if (this.isSaving()) {
+      return;
+    }
+
     this.saveSuccess.set(false);
     this.serverError.set(null);
     this.clientValidationError.set(null);
@@ -141,8 +159,13 @@ export class PreferencesComponent {
   }
 
   setShowAlertsOnScreen(enabled: boolean): void {
+    if (this.isSaving()) {
+      return;
+    }
     this.showAlertsOnScreen.set(enabled);
     this.saveSuccess.set(false);
+    this.serverError.set(null);
+    this.clientValidationError.set(null);
   }
 
   save(): void {

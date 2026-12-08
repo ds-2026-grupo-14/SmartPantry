@@ -25,7 +25,10 @@ public class IntegrationMetricsAppService : SmartPantryAppService, IIntegrationM
         input ??= new GetIntegrationMetricsInput();
 
         var toUtc = input.ToUtc.HasValue ? NormalizeQueryTime(input.ToUtc.Value) : Clock.Now;
-        var fromUtc = input.FromUtc.HasValue ? NormalizeQueryTime(input.FromUtc.Value) : toUtc.AddDays(-7);
+        var defaultFromUtc = toUtc > DateTime.MinValue.AddDays(7)
+            ? toUtc.AddDays(-7)
+            : DateTime.MinValue;
+        var fromUtc = input.FromUtc.HasValue ? NormalizeQueryTime(input.FromUtc.Value) : defaultFromUtc;
 
         if (fromUtc > toUtc)
         {

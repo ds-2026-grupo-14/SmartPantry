@@ -53,6 +53,7 @@ class MockLocalizationPipe implements PipeTransform {
 })
 class MockModalComponent {
   @Input() visible = false;
+  @Input() busy = false;
   @Output() visibleChange = new EventEmitter<boolean>();
   @ContentChild('abpHeader', { read: TemplateRef }) headerTpl?: TemplateRef<unknown>;
   @ContentChild('abpBody', { read: TemplateRef }) bodyTpl?: TemplateRef<unknown>;
@@ -337,7 +338,7 @@ describe('PantryComponent (Capa 7)', () => {
       '::Pantry:DeleteConfirmationMessage',
       '::Pantry:DeleteConfirmationTitle',
     );
-    expect(pantryServiceMock.delete).toHaveBeenCalledWith('item-1');
+    expect(pantryServiceMock.delete).toHaveBeenCalledWith('item-1', { skipHandleError: true });
   });
 
   // 7. Delete confirmation cancelled

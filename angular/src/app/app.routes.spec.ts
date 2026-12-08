@@ -185,4 +185,12 @@ describe('Catalog routing, sidebar menu, and shell component (B1-T06)', () => {
       ]),
     );
   });
+
+  it('registers a wildcard fallback route redirecting unknown paths to home', () => {
+    const lastRoute = APP_ROUTES[APP_ROUTES.length - 1];
+    expect(lastRoute).toEqual({
+      path: '**',
+      redirectTo: '',
+    });
+  });
 });

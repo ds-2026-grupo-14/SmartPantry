@@ -302,6 +302,11 @@
     "Pantry:Warning:ExpiredOn": "Vencido el {0}",
     "Pantry:Warning:ExpiringSoonOn": "Próximo a vencer el {0}",
     "Pantry:Warning:DietaryMatch": "Advertencia informativa: coincidencia detectada con sus preferencias: {0}",
-    "Pantry:Warning:DietaryUnverifiable": "No verificable: faltan datos de ingredientes o alérgenos para contrastar con sus preferencias."
+    "Pantry:Warning:DietaryUnverifiable": "No verificable: faltan datos de ingredientes o alérgenos para contrastar con sus preferencias.",
+    "SmartPantry:Product:InUseByPantry": "No se puede eliminar un producto que está referenciado en al menos una despensa.",
+    "SmartPantry:PantryItem:InvalidState": "El estado del ítem de despensa no es válido.",
+    "Pantry:Validation:QuantityMax": "La cantidad no puede superar el valor máximo permitido.",
+    "Pantry:DeleteError": "No se pudo eliminar el ítem de la despensa. Intente nuevamente.",
+    "Metrics:RangePresetsAriaLabel": "Rangos predefinidos de fechas"
   }
 }

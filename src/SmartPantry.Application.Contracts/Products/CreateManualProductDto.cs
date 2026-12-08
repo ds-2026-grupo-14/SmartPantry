@@ -8,7 +8,8 @@ namespace SmartPantry.Products;
 
 public class CreateManualProductDto : IValidatableObject
 {
-    private static readonly Regex NumericBarcodeRegex = new("^[0-9]{1,32}$", RegexOptions.Compiled);
+    private static readonly Regex NumericBarcodeRegex =
+        new($"^[0-9]{{1,{ProductConsts.MaxBarcodeLength}}}$", RegexOptions.Compiled);
 
     [StringLength(ProductConsts.MaxBarcodeLength)]
     public string? Barcode { get; set; }

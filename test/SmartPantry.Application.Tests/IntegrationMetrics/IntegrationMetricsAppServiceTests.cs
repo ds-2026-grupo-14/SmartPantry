@@ -164,4 +164,25 @@ public abstract class IntegrationMetricsAppServiceTests<TStartupModule> : SmartP
             }
         });
     }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(1, 1, 3)]
+    public async Task Should_Clamp_FromUtc_When_ToUtc_Is_Near_DateTime_MinValue_And_FromUtc_Is_Null(
+        int year,
+        int month,
+        int day)
+    {
+        var toUtc = new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc);
+
+        var summary = await _metricsAppService.GetSummaryAsync(new GetIntegrationMetricsInput
+        {
+            FromUtc = null,
+            ToUtc = toUtc
+        });
+
+        summary.TotalCalls.ShouldBe(0);
+        summary.FromUtc.ShouldBe(DateTime.MinValue);
+        summary.ToUtc.ShouldBeGreaterThanOrEqualTo(summary.FromUtc);
+    }
 }
