@@ -167,6 +167,7 @@ export class PantryComponent {
     { value: ItemCategory.Condiments, labelKey: '::Enum:ItemCategory.9' },
     { value: ItemCategory.Frozen, labelKey: '::Enum:ItemCategory.10' },
     { value: ItemCategory.Cleaning, labelKey: '::Enum:ItemCategory.11' },
+    { value: ItemCategory.Pasta, labelKey: '::Enum:ItemCategory.13' },
     { value: ItemCategory.Other, labelKey: '::Enum:ItemCategory.12' },
   ];
 

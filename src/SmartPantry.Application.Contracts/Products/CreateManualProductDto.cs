@@ -19,7 +19,7 @@ public class CreateManualProductDto : IValidatableObject
     public string Name { get; set; } = string.Empty;
 
     [Required]
-    [Range((int)ItemCategory.Dairy, (int)ItemCategory.Other)]
+    [Range((int)ItemCategory.Dairy, (int)ItemCategory.Pasta)]
     public ItemCategory Category { get; set; }
 
     [StringLength(ProductConsts.MaxBrandLength)]

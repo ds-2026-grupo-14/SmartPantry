@@ -1,22 +1,26 @@
 <div class="smart-pantry-home">
   <div class="row mb-4">
     <div class="col-12">
-      <div class="card shadow-sm border-0 bg-primary text-white p-4 hero-card">
+      <div
+        class="card shadow-sm border-0 bg-primary text-white hero-card"
+        [class.p-4]="!hasLoggedIn"
+        [class.hero-card--compact]="hasLoggedIn"
+      >
         <div class="card-body">
-          <h1 class="display-6 fw-bold mb-3">
+          <h1 class="display-6 fw-bold mb-3 hero-title">
             {{ '::Home:WelcomeTitle' | abpLocalization }}
           </h1>
-          <p class="lead mb-4">
+          <p
+            class="lead hero-subtitle"
+            [class.mb-4]="!hasLoggedIn"
+            [class.mb-0]="hasLoggedIn"
+          >
             {{ '::Home:Subtitle' | abpLocalization }}
           </p>
           @if (!hasLoggedIn) {
             <button type="button" class="btn btn-light btn-lg text-primary fw-semibold" (click)="login()">
               <i class="fa-solid fa-right-to-bracket me-2"></i>{{ 'AbpAccount::Login' | abpLocalization }}
             </button>
-          } @else {
-            <a routerLink="/pantry" class="btn btn-light btn-lg text-primary fw-semibold">
-              <i class="fa-solid fa-box-open me-2"></i>{{ '::Home:GoToPantry' | abpLocalization }}
-            </a>
           }
         </div>
       </div>

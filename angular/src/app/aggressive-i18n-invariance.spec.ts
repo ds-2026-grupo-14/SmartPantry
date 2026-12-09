@@ -1,7 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import {
   LIST_QUERY_DEBOUNCE_TIME,
@@ -348,10 +348,7 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
         imports: [PreferencesComponent],
-        providers: [
-          provideRouter([]),
-          { provide: DietaryPreferenceService, useValue: prefServiceMock },
-        ],
+        providers: [{ provide: DietaryPreferenceService, useValue: prefServiceMock }],
       })
         .overrideComponent(PreferencesComponent, {
           remove: { imports: [LocalizationPipe] },
@@ -371,8 +368,6 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
 
       component.termControl.setValue('MANI');
       const dupRejected = !component.addTerm();
-
-      component.save();
 
       snapshots[locale] = {
         terms: [...component.watchedTerms()],
@@ -453,7 +448,7 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     expect(extractAbpErrorCode({ error: { code: 400 } })).toBeNull();
     expect(extractAbpErrorCode({ code: 400 })).toBeNull();
 
-    // PreferencesComponent save() early-return guards when loading or pending term is invalid
+    // PreferencesComponent auto-save early-return guards when loading or pending term is invalid
     const pendingSubject = new Subject<{ watchedTerms: string[]; showAlertsOnScreen: boolean }>();
     const prefServiceMock = {
       getMyPreferences: vi.fn(() => pendingSubject.asObservable()),
@@ -463,10 +458,7 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [PreferencesComponent],
-      providers: [
-        provideRouter([]),
-        { provide: DietaryPreferenceService, useValue: prefServiceMock },
-      ],
+      providers: [{ provide: DietaryPreferenceService, useValue: prefServiceMock }],
     })
       .overrideComponent(PreferencesComponent, {
         remove: { imports: [LocalizationPipe] },
@@ -478,18 +470,20 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     const component = fixture.componentInstance;
     fixture.detectChanges();
 
-    // While loading, save() must not call updateMyPreferences
+    // While loading, addTerm() and setShowAlertsOnScreen() must not call updateMyPreferences
     expect(component.viewStatus()).toBe('loading');
-    component.save();
+    component.termControl.setValue('gluten');
+    expect(component.addTerm()).toBe(false);
+    component.setShowAlertsOnScreen(false);
     expect(prefServiceMock.updateMyPreferences).not.toHaveBeenCalled();
 
-    // Once loaded, save() with invalid 1-char pending text must abort and not call API
+    // Once loaded, invalid 1-char term must abort and not call API
     pendingSubject.next({ watchedTerms: ['gluten'], showAlertsOnScreen: true });
     pendingSubject.complete();
     fixture.detectChanges();
 
     component.termControl.setValue('x');
-    component.save();
+    expect(component.addTerm()).toBe(false);
     expect(prefServiceMock.updateMyPreferences).not.toHaveBeenCalled();
     expect(component.clientValidationError()).not.toBeNull();
   });
@@ -628,10 +622,7 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [PreferencesComponent],
-      providers: [
-        provideRouter([]),
-        { provide: DietaryPreferenceService, useValue: prefServiceMock },
-      ],
+      providers: [{ provide: DietaryPreferenceService, useValue: prefServiceMock }],
     })
       .overrideComponent(PreferencesComponent, {
         remove: { imports: [LocalizationPipe] },
@@ -652,8 +643,8 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     expect(component.watchedTerms()).toEqual(['soja']);
     expect(component.showAlertsOnScreen()).toBe(true);
 
-    // While saving, addTerm(), removeTerm(), and setShowAlertsOnScreen() must be blocked
-    component.save();
+    // While saving (triggered by setShowAlertsOnScreen), addTerm(), removeTerm(), and setShowAlertsOnScreen() must be blocked
+    component.setShowAlertsOnScreen(false);
     expect(component.isSaving()).toBe(true);
 
     component.termControl.setValue('mani');
@@ -663,10 +654,10 @@ describe('Aggressive IDM, Unicode, Security, and Multi-Language Invariance (es v
     component.removeTerm('soja');
     expect(component.watchedTerms()).toEqual(['soja']);
 
-    component.setShowAlertsOnScreen(false);
-    expect(component.showAlertsOnScreen()).toBe(true);
+    component.setShowAlertsOnScreen(true);
+    expect(component.showAlertsOnScreen()).toBe(false);
 
-    save$.next({ watchedTerms: ['soja'], showAlertsOnScreen: true });
+    save$.next({ watchedTerms: ['soja'], showAlertsOnScreen: false });
     save$.complete();
     expect(component.isSaving()).toBe(false);
   });

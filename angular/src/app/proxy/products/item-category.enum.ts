@@ -14,6 +14,7 @@ export enum ItemCategory {
   Frozen = 10,
   Cleaning = 11,
   Other = 12,
+  Pasta = 13,
 }
 
 export const itemCategoryOptions = mapEnumToOptions(ItemCategory);

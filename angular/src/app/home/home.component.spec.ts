@@ -16,15 +16,14 @@ class MockLocalizationPipe implements PipeTransform {
 
 describe('HomeComponent', () => {
   let fixture: ComponentFixture<HomeComponent>;
-  let component: HomeComponent;
   let authServiceMock: {
     isAuthenticated: boolean;
     navigateToLogin: ReturnType<typeof vi.fn>;
   };
 
-  beforeEach(async () => {
+  async function setup(isAuthenticated: boolean): Promise<HTMLElement> {
     authServiceMock = {
-      isAuthenticated: false,
+      isAuthenticated,
       navigateToLogin: vi.fn(),
     };
 
@@ -42,21 +41,48 @@ describe('HomeComponent', () => {
       .compileComponents();
 
     fixture = TestBed.createComponent(HomeComponent);
-    component = fixture.componentInstance;
-  });
-
-  it('reports unauthenticated state and delegates login() to AuthService.navigateToLogin()', () => {
     fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
 
-    expect(component.hasLoggedIn).toBe(false);
-    component.login();
+  it('should show login button and keep original hero sizing when unauthenticated', async () => {
+    const el = await setup(false);
+
+    expect(fixture.componentInstance.hasLoggedIn).toBe(false);
+
+    const heroCard = el.querySelector<HTMLElement>('.hero-card');
+    expect(heroCard).not.toBeNull();
+    expect(heroCard?.classList.contains('hero-card--compact')).toBe(false);
+    expect(heroCard?.classList.contains('p-4')).toBe(true);
+
+    expect(heroCard?.querySelector('.hero-title')).not.toBeNull();
+    expect(heroCard?.querySelector('.hero-subtitle')).not.toBeNull();
+    expect(heroCard?.querySelector('a[href="/pantry"]')).toBeNull();
+
+    const loginBtn = heroCard?.querySelector<HTMLButtonElement>('button');
+    expect(loginBtn).not.toBeNull();
+    expect(loginBtn?.textContent).toContain('AbpAccount::Login');
+
+    loginBtn?.click();
     expect(authServiceMock.navigateToLogin).toHaveBeenCalledTimes(1);
   });
 
-  it('reports authenticated state when user is logged in', () => {
-    authServiceMock.isAuthenticated = true;
-    fixture.detectChanges();
+  it('should hide GoToPantry button in compact hero card while keeping it in lower cards when authenticated', async () => {
+    const el = await setup(true);
 
-    expect(component.hasLoggedIn).toBe(true);
+    expect(fixture.componentInstance.hasLoggedIn).toBe(true);
+
+    const heroCard = el.querySelector<HTMLElement>('.hero-card');
+    expect(heroCard).not.toBeNull();
+    expect(heroCard?.classList.contains('hero-card--compact')).toBe(true);
+    expect(heroCard?.classList.contains('p-4')).toBe(false);
+
+    expect(heroCard?.querySelector('button')).toBeNull();
+    expect(heroCard?.querySelector('a[href="/pantry"]')).toBeNull();
+    expect(heroCard?.textContent).not.toContain('::Home:GoToPantry');
+
+    const lowerPantryLink = el.querySelector<HTMLAnchorElement>('.row.g-4 a[href="/pantry"]');
+    expect(lowerPantryLink).not.toBeNull();
+    expect(lowerPantryLink?.textContent).toContain('::Home:GoToPantry');
   });
 });

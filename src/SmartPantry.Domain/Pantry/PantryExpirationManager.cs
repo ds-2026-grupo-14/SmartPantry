@@ -51,7 +51,7 @@ public class PantryExpirationManager : DomainService
         {
             ItemCategory.Dairy or ItemCategory.MeatAndFish => 2,
             ItemCategory.Bakery or ItemCategory.FruitsAndVegetables => 3,
-            ItemCategory.DryGoods or ItemCategory.CannedGoods => 7,
+            ItemCategory.DryGoods or ItemCategory.CannedGoods or ItemCategory.Pasta => 7,
             _ => PantryWarningConsts.DefaultThresholdDays
         };
     }

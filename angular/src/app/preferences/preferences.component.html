@@ -5,14 +5,12 @@
       <p class="text-muted small mb-0">{{ '::Preferences:Subtitle' | abpLocalization }}</p>
     </div>
 
-    <a
-      routerLink="/account/manage"
-      class="btn btn-outline-secondary btn-sm account-profile-link"
-      [title]="'::Preferences:ManageAccountHint' | abpLocalization"
-    >
-      <i class="fa fa-user-cog me-1" aria-hidden="true"></i>
-      {{ '::Preferences:ManageAccountLink' | abpLocalization }}
-    </a>
+    @if (isSaving()) {
+      <span class="text-muted small d-inline-flex align-items-center gap-1 preferences-saving-status" role="status" aria-live="polite">
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span>{{ '::Preferences:Saving' | abpLocalization }}</span>
+      </span>
+    }
   </div>
 
   <div class="card-body">
@@ -112,9 +110,10 @@
           }
         </section>
 
-        <div class="border rounded p-3 mb-4 bg-body-tertiary">
+        <div class="border rounded p-3 bg-body-tertiary">
           <div class="form-check form-switch mb-1">
             <input
+              #showAlertsSwitch
               id="show-alerts-switch"
               type="checkbox"
               role="switch"
@@ -128,23 +127,6 @@
             </label>
           </div>
           <p class="text-muted small mb-0">{{ '::Preferences:ShowAlertsHint' | abpLocalization }}</p>
-        </div>
-
-        <div class="d-flex justify-content-end">
-          <button
-            type="button"
-            class="btn btn-primary save-preferences-btn"
-            [disabled]="isSaving()"
-            (click)="save()"
-          >
-            @if (isSaving()) {
-              <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-              {{ '::Preferences:Saving' | abpLocalization }}
-            } @else {
-              <i class="fa fa-save me-1" aria-hidden="true"></i>
-              {{ '::Preferences:Save' | abpLocalization }}
-            }
-          </button>
         </div>
       }
     }

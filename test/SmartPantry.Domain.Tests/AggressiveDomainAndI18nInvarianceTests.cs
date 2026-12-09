@@ -307,13 +307,14 @@ public class AggressiveDomainAndI18nInvarianceTests
             // 1. Empty pantry returns 0 immediately
             (await manager.ProcessExpirationsAsync(new DateTime(2026, 10, 10))).ShouldBe(0);
 
-            // 2. All 13 ItemCategory values return deterministic thresholds regardless of culture
+            // 2. All 14 ItemCategory values return deterministic thresholds regardless of culture
             manager.GetThresholdDays(ItemCategory.Dairy).ShouldBe(2);
             manager.GetThresholdDays(ItemCategory.MeatAndFish).ShouldBe(2);
             manager.GetThresholdDays(ItemCategory.Bakery).ShouldBe(3);
             manager.GetThresholdDays(ItemCategory.FruitsAndVegetables).ShouldBe(3);
             manager.GetThresholdDays(ItemCategory.DryGoods).ShouldBe(7);
             manager.GetThresholdDays(ItemCategory.CannedGoods).ShouldBe(7);
+            manager.GetThresholdDays(ItemCategory.Pasta).ShouldBe(7);
             foreach (var fallbackCategory in new[]
             {
                 ItemCategory.Undefined,

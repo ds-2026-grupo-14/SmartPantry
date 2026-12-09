@@ -17,5 +17,6 @@ public enum ItemCategory
     Condiments,         // Condimentos, especias y salsas
     Frozen,             // Congelados
     Cleaning,           // Limpieza
-    Other               // Otros
+    Other,              // Otros
+    Pasta               // Pastas
 }

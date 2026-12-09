@@ -1,6 +1,13 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -36,12 +43,13 @@ export function normalizeDietaryTerm(value: string): string {
   templateUrl: './preferences.component.html',
   styleUrl: './preferences.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, LocalizationPipe],
+  imports: [ReactiveFormsModule, LocalizationPipe],
 })
 export class PreferencesComponent {
   private readonly dietaryPreferenceService = inject(DietaryPreferenceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly loadTrigger$ = new Subject<void>();
+  private readonly showAlertsSwitch = viewChild<ElementRef<HTMLInputElement>>('showAlertsSwitch');
 
   readonly maxWatchedTerms = MAX_WATCHED_TERMS;
   readonly minTermLength = MIN_TERM_LENGTH;
@@ -100,14 +108,16 @@ export class PreferencesComponent {
   }
 
   addTerm(): boolean {
-    if (this.isSaving()) {
+    const status = this.viewStatus();
+    if (this.isSaving() || status === 'loading' || status === 'error') {
       return false;
     }
 
     this.saveSuccess.set(false);
     this.serverError.set(null);
 
-    const normalized = normalizeDietaryTerm(this.termControl.value);
+    const rawValue = this.termControl.value;
+    const normalized = normalizeDietaryTerm(rawValue);
 
     if (normalized.length < MIN_TERM_LENGTH || normalized.length > MAX_TERM_LENGTH) {
       this.clientValidationError.set('::Preferences:Validation:TermLength');
@@ -132,58 +142,102 @@ export class PreferencesComponent {
       return false;
     }
 
+    const previousTerms = [...currentTerms];
+    const previousShowAlerts = this.showAlertsOnScreen();
+    const previousStatus = status;
+
     this.clientValidationError.set(null);
     this.watchedTerms.set(nextTerms);
     this.termControl.setValue('');
     this.viewStatus.set('results');
+
+    this.persistPreferences(
+      { watchedTerms: nextTerms, showAlertsOnScreen: previousShowAlerts },
+      () => {
+        this.watchedTerms.set(previousTerms);
+        this.showAlertsOnScreen.set(previousShowAlerts);
+        this.viewStatus.set(previousStatus);
+        this.termControl.setValue(rawValue);
+      },
+    );
+
     return true;
   }
 
   removeTerm(term: string): void {
-    if (this.isSaving()) {
-      return;
-    }
-
-    this.saveSuccess.set(false);
-    this.serverError.set(null);
-    this.clientValidationError.set(null);
-
-    const nextTerms = this.watchedTerms().filter(t => t !== term);
-    this.watchedTerms.set(nextTerms);
-    this.viewStatus.set(nextTerms.length > 0 ? 'results' : 'empty');
-  }
-
-  onToggleAlertsEvent(event: Event): void {
-    const checkbox = event.target as HTMLInputElement;
-    this.setShowAlertsOnScreen(checkbox.checked);
-  }
-
-  setShowAlertsOnScreen(enabled: boolean): void {
-    if (this.isSaving()) {
-      return;
-    }
-    this.showAlertsOnScreen.set(enabled);
-    this.saveSuccess.set(false);
-    this.serverError.set(null);
-    this.clientValidationError.set(null);
-  }
-
-  save(): void {
     const status = this.viewStatus();
     if (this.isSaving() || status === 'loading' || status === 'error') {
       return;
     }
 
-    if (this.termControl.value.trim().length > 0 && !this.addTerm()) {
+    const previousTerms = [...this.watchedTerms()];
+    if (!previousTerms.includes(term)) {
       return;
     }
 
-    const input: UpdateDietaryPreferenceDto = {
-      watchedTerms: [...this.watchedTerms()],
-      showAlertsOnScreen: this.showAlertsOnScreen(),
-    };
+    const previousShowAlerts = this.showAlertsOnScreen();
+    const previousStatus = status;
+    const nextTerms = previousTerms.filter(t => t !== term);
 
+    this.saveSuccess.set(false);
+    this.serverError.set(null);
     this.clientValidationError.set(null);
+    this.watchedTerms.set(nextTerms);
+    this.viewStatus.set(nextTerms.length > 0 ? 'results' : 'empty');
+
+    this.persistPreferences(
+      { watchedTerms: nextTerms, showAlertsOnScreen: previousShowAlerts },
+      () => {
+        this.watchedTerms.set(previousTerms);
+        this.showAlertsOnScreen.set(previousShowAlerts);
+        this.viewStatus.set(previousStatus);
+      },
+    );
+  }
+
+  onToggleAlertsEvent(event: Event): void {
+    const checkbox = event.target as HTMLInputElement;
+    if (this.isSaving() || this.viewStatus() === 'loading' || this.viewStatus() === 'error') {
+      checkbox.checked = this.showAlertsOnScreen();
+      return;
+    }
+    this.setShowAlertsOnScreen(checkbox.checked);
+  }
+
+  setShowAlertsOnScreen(enabled: boolean): void {
+    const status = this.viewStatus();
+    if (this.isSaving() || status === 'loading' || status === 'error') {
+      return;
+    }
+
+    const previousShowAlerts = this.showAlertsOnScreen();
+    if (enabled === previousShowAlerts) {
+      return;
+    }
+
+    const previousTerms = [...this.watchedTerms()];
+    const previousStatus = status;
+
+    this.showAlertsOnScreen.set(enabled);
+    this.saveSuccess.set(false);
+    this.serverError.set(null);
+    this.clientValidationError.set(null);
+
+    this.persistPreferences(
+      { watchedTerms: previousTerms, showAlertsOnScreen: enabled },
+      () => {
+        this.watchedTerms.set(previousTerms);
+        this.showAlertsOnScreen.set(previousShowAlerts);
+        this.viewStatus.set(previousStatus);
+        const switchEl = this.showAlertsSwitch()?.nativeElement;
+        if (switchEl) {
+          switchEl.checked = previousShowAlerts;
+        }
+      },
+    );
+  }
+
+  private persistPreferences(input: UpdateDietaryPreferenceDto, rollback: () => void): void {
     this.isSaving.set(true);
     this.serverError.set(null);
     this.saveSuccess.set(false);
@@ -201,6 +255,7 @@ export class PreferencesComponent {
           this.saveSuccess.set(true);
         },
         error: () => {
+          rollback();
           this.isSaving.set(false);
           this.serverError.set('::Preferences:SaveError');
         },

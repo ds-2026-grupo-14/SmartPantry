@@ -38,3 +38,8 @@
 .abp-account-layout .col-md-8 > .card ~ .card > .card-body {
     padding-top: 0.75rem !important;
 }
+
+/* Hide "Forgot password?" link on the Account Login page */
+.abp-account-layout a[href*="/Account/ForgotPassword" i] {
+    display: none !important;
+}

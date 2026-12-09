@@ -282,9 +282,12 @@ public class PantryExpirationManagerTests
     [Fact]
     public async Task Should_Apply_Category_Specific_Thresholds()
     {
-        // DryGoods tiene umbral de 7 días. Con 5 días debe alertar.
+        // DryGoods y Pasta tienen umbral de 7 días. Con 5 días deben alertar.
         var dryProduct = CreateProduct(ItemCategory.DryGoods);
         var dryItem = CreatePantryItem(dryProduct.Id, _referenceDate.AddDays(5));
+
+        var pastaProduct = CreateProduct(ItemCategory.Pasta);
+        var pastaItem = CreatePantryItem(pastaProduct.Id, _referenceDate.AddDays(5));
 
         // Dairy tiene umbral de 2 días. Con 5 días NO debe alertar.
         var dairyProduct = CreateProduct(ItemCategory.Dairy);
@@ -292,9 +295,10 @@ public class PantryExpirationManagerTests
 
         var count = await _manager.ProcessExpirationsAsync(_referenceDate);
 
-        count.ShouldBe(1);
-        _warningsDb.Count.ShouldBe(1);
-        _warningsDb[0].PantryItemId.ShouldBe(dryItem.Id);
+        count.ShouldBe(2);
+        _warningsDb.Count.ShouldBe(2);
+        _warningsDb.Select(w => w.PantryItemId).ShouldContain(dryItem.Id);
+        _warningsDb.Select(w => w.PantryItemId).ShouldContain(pastaItem.Id);
     }
 
     [Fact]
