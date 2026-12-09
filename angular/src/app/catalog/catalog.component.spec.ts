@@ -783,6 +783,8 @@ describe('CatalogComponent (B1-T08)', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const categorySelect = compiled.querySelector<HTMLSelectElement>('#catalog-save-category');
     expect(categorySelect).not.toBeNull();
+    const categoryOptionTexts = Array.from(categorySelect!.options).map(o => o.textContent?.trim());
+    expect(categoryOptionTexts).toContain('::Enum:ItemCategory.13');
 
     // Index 0 is disabled placeholder (null); index 1 is ItemCategory.Dairy
     categorySelect!.value = categorySelect!.options[1].value;

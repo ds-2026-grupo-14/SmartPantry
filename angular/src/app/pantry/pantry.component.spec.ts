@@ -1290,11 +1290,12 @@ describe('PantryComponent (Capa 7)', () => {
       component.edit(items[1]);
       expect(component.isModalOpen()).toBe(false);
 
-      // Category filter options reuse Enum:ItemCategory.1..12
+      // Category filter options reuse Enum:ItemCategory.1..13
       const categorySelect = compiled.querySelector<HTMLSelectElement>('#pantry-filter-category')!;
       const optionTexts = Array.from(categorySelect.options).map(o => o.textContent?.trim());
       expect(optionTexts).toContain('::Enum:ItemCategory.1');
       expect(optionTexts).toContain('::Enum:ItemCategory.12');
+      expect(optionTexts).toContain('::Enum:ItemCategory.13');
     });
 
     it('should send localized preset unit when UI is in English and preload both unidades and units in edit()', () => {

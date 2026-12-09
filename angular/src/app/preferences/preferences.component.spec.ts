@@ -357,6 +357,10 @@ describe('PreferencesComponent (Bloque 2)', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.preferences-saving-status')?.textContent).toContain('::Preferences:Saving');
+    const chipRemoveButtons = el.querySelectorAll<HTMLButtonElement>('.chip-remove-btn');
+    expect(chipRemoveButtons.length).toBeGreaterThan(0);
+    expect(chipRemoveButtons[0].classList.contains('btn-close-white')).toBe(true);
+    expect(chipRemoveButtons[0].disabled).toBe(true);
 
     // Acciones concurrentes mientras isSaving() === true deben ser ignoradas
     component.termControl.setValue('Mani');

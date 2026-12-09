@@ -135,6 +135,7 @@
     "Enum:ItemCategory.10": "Congelados",
     "Enum:ItemCategory.11": "Limpieza",
     "Enum:ItemCategory.12": "Otros",
+    "Enum:ItemCategory.13": "Pastas",
     "Menu:MyPantry": "Mi despensa",
     "Pantry:Title": "Mi despensa",
     "Pantry:Loading": "Cargando ítems...",

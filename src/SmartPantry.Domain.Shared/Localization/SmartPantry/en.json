@@ -143,6 +143,7 @@
     "Enum:ItemCategory.10": "Frozen",
     "Enum:ItemCategory.11": "Cleaning",
     "Enum:ItemCategory.12": "Other",
+    "Enum:ItemCategory.13": "Pasta",
     "Menu:MyPantry": "My pantry",
     "Pantry:Title": "My pantry",
     "Pantry:Loading": "Loading items...",

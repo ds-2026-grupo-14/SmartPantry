@@ -479,5 +479,27 @@ public abstract class ProductAppServiceTests<TStartupModule> : SmartPantryApplic
             await _productAppService.CreateManualAsync(invalidInput);
         });
     }
+
+    [Fact]
+    public async Task Should_Accept_Pasta_Category_On_CreateManualAsync_And_SaveFromExternalAsync()
+    {
+        var manualPasta = await _productAppService.CreateManualAsync(new CreateManualProductDto
+        {
+            Barcode = "7799990001144",
+            Name = "Fideos Tallarines",
+            Category = ItemCategory.Pasta
+        });
+
+        manualPasta.Category.ShouldBe(ItemCategory.Pasta);
+
+        var externalPasta = await _productAppService.SaveFromExternalAsync(new SaveExternalProductDto
+        {
+            Barcode = "7799990001145",
+            Name = "Spaghetti al huevo",
+            Category = ItemCategory.Pasta
+        });
+
+        externalPasta.Category.ShouldBe(ItemCategory.Pasta);
+    }
 }
 

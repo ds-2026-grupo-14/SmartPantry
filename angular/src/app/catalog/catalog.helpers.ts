@@ -30,6 +30,7 @@ export const SELECTABLE_ITEM_CATEGORIES: readonly SelectableItemCategoryOption[]
   ItemCategory.Condiments,
   ItemCategory.Frozen,
   ItemCategory.Cleaning,
+  ItemCategory.Pasta,
   ItemCategory.Other,
 ].map(value => ({
   value,
