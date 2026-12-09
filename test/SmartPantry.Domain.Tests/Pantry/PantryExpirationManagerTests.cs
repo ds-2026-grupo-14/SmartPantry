@@ -37,6 +37,13 @@ public class PantryExpirationManagerTests
         _pantryItemRepository.GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromResult(_pantryItemsDb.ToList()));
 
+        _pantryItemRepository.GetListAsync(Arg.Any<Expression<Func<PantryItem, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var expr = callInfo.Arg<Expression<Func<PantryItem, bool>>>().Compile();
+                return Task.FromResult(_pantryItemsDb.Where(expr).ToList());
+            });
+
         _productRepository.GetListAsync(Arg.Any<Expression<Func<Product, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {

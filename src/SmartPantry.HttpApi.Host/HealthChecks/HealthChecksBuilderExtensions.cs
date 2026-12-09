@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using SmartPantry.Permissions;
 
 namespace SmartPantry.HealthChecks;
 
@@ -19,6 +21,7 @@ public static class HealthChecksBuilderExtensions
         services.ConfigureHealthCheckEndpoint("/health-status");
 
         var configuration = services.GetConfiguration();
+        var hostingEnvironment = services.GetHostingEnvironment();
         var healthCheckUrl = configuration["App:HealthCheckUrl"];
 
         if (string.IsNullOrEmpty(healthCheckUrl))
@@ -34,11 +37,13 @@ public static class HealthChecksBuilderExtensions
         // Set your HealthCheck UI Storage here
         healthChecksUiBuilder.AddInMemoryStorage();
 
-        services.MapHealthChecksUiEndpoints(options =>
-        {
-            options.UIPath = "/health-ui";
-            options.ApiPath = "/health-api";
-        });
+        services.MapHealthChecksUiEndpoints(
+            requireAuthorization: !hostingEnvironment.IsDevelopment(),
+            setupOption: options =>
+            {
+                options.UIPath = "/health-ui";
+                options.ApiPath = "/health-api";
+            });
     }
 
     private static IServiceCollection ConfigureHealthCheckEndpoint(this IServiceCollection services, string path)
@@ -61,13 +66,20 @@ public static class HealthChecksBuilderExtensions
         return services;
     }
 
-    private static IServiceCollection MapHealthChecksUiEndpoints(this IServiceCollection services, Action<global::HealthChecks.UI.Configuration.Options>? setupOption = null)
+    private static IServiceCollection MapHealthChecksUiEndpoints(
+        this IServiceCollection services,
+        bool requireAuthorization,
+        Action<global::HealthChecks.UI.Configuration.Options>? setupOption = null)
     {
         services.Configure<AbpEndpointRouterOptions>(routerOptions =>
         {
             routerOptions.EndpointConfigureActions.Add(endpointContext =>
             {
-                endpointContext.Endpoints.MapHealthChecksUI(setupOption);
+                var builder = endpointContext.Endpoints.MapHealthChecksUI(setupOption);
+                if (requireAuthorization)
+                {
+                    builder.RequireAuthorization(SmartPantryPermissions.IntegrationMetrics.Default);
+                }
             });
         });
 

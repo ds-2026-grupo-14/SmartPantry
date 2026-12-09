@@ -327,6 +327,11 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             return null;
         }
 
+        var rawIngredients = ExtractOptionalText(source.IngredientsText);
+        var rawAllergens = ExtractOptionalText(source.Allergens);
+        var isIngredientsTruncated = !string.IsNullOrEmpty(rawIngredients) && rawIngredients.Length > ProductConsts.MaxIngredientsLength;
+        var isAllergensTruncated = !string.IsNullOrEmpty(rawAllergens) && rawAllergens.Length > ProductConsts.MaxAllergensLength;
+
         return new ExternalProductDto
         {
             Barcode = barcode,
@@ -334,8 +339,9 @@ public class OpenFoodFactsProductCatalogClient : IExternalProductCatalogClient
             Brand = Truncate(ExtractOptionalText(source.Brands), ProductConsts.MaxBrandLength),
             Category = Truncate(ExtractOptionalText(source.Categories), ProductConsts.MaxExternalCategoriesLength),
             Quantity = Truncate(ExtractOptionalText(source.Quantity), ProductConsts.MaxQuantityLength),
-            Ingredients = Truncate(ExtractOptionalText(source.IngredientsText), ProductConsts.MaxIngredientsLength),
-            Allergens = Truncate(ExtractOptionalText(source.Allergens), ProductConsts.MaxAllergensLength),
+            Ingredients = Truncate(rawIngredients, ProductConsts.MaxIngredientsLength),
+            Allergens = Truncate(rawAllergens, ProductConsts.MaxAllergensLength),
+            HasTruncatedCompositionData = isIngredientsTruncated || isAllergensTruncated,
             ImageUrl = NormalizeImageUrl(source.ImageFrontUrl, source.ImageUrl),
             NutriScore = NormalizeNutriScore(source.NutriScoreGrade),
             NovaGroup = ParseNovaGroup(source.NovaGroup),

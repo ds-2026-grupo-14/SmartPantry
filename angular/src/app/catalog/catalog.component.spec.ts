@@ -751,7 +751,7 @@ describe('CatalogComponent (B1-T08)', () => {
     const modal = (fixture.nativeElement as HTMLElement).querySelector('.mock-modal');
     expect(modal?.querySelector('app-dietary-alert')).not.toBeNull();
     expect(modal?.textContent).toContain('::DietaryAlert:WarningTitle');
-    expect(modal?.textContent).toContain('Contains watched terms');
+    expect(modal?.textContent).toContain('::DietaryAlert:WarningMessage');
     expect(modal?.textContent).toContain('milk');
     expect(modal?.textContent).toContain('lactose');
   });

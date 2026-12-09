@@ -6,7 +6,10 @@ public readonly record struct ExternalCatalogRateLimitDecision(
     bool IsRateLimited,
     string PartitionKey,
     int PermitLimit,
-    int WindowSeconds);
+    int WindowSeconds,
+    string GlobalPartitionKey = "unlimited",
+    int GlobalPermitLimit = 0,
+    int SegmentsPerWindow = ExternalCatalogRateLimitOptions.DefaultSegmentsPerWindow);
 
 public static class ExternalCatalogRateLimitResolver
 {
@@ -16,7 +19,10 @@ public static class ExternalCatalogRateLimitResolver
         string? remoteIp,
         int barcodePermitLimit = ExternalCatalogRateLimitConsts.DefaultBarcodePermitLimit,
         int textSearchPermitLimit = ExternalCatalogRateLimitConsts.DefaultTextSearchPermitLimit,
-        int windowSeconds = ExternalCatalogRateLimitConsts.DefaultWindowSeconds)
+        int windowSeconds = ExternalCatalogRateLimitConsts.DefaultWindowSeconds,
+        int globalBarcodePermitLimit = ExternalCatalogRateLimitOptions.DefaultGlobalBarcodePermitLimit,
+        int globalTextSearchPermitLimit = ExternalCatalogRateLimitOptions.DefaultGlobalTextSearchPermitLimit,
+        int segmentsPerWindow = ExternalCatalogRateLimitOptions.DefaultSegmentsPerWindow)
     {
         if (string.IsNullOrWhiteSpace(requestPath) || !IsExternalCatalogPath(requestPath))
         {
@@ -24,12 +30,14 @@ public static class ExternalCatalogRateLimitResolver
         }
 
         var normalizedWindow = Math.Max(1, windowSeconds);
+        var normalizedSegments = Math.Clamp(segmentsPerWindow, 1, 60);
         var isTextSearch = requestPath.Contains(
             ExternalCatalogRateLimitConsts.SearchPathSegment,
             StringComparison.OrdinalIgnoreCase);
 
         var bucket = isTextSearch ? "text-search" : "barcode";
         var permitLimit = Math.Max(1, isTextSearch ? textSearchPermitLimit : barcodePermitLimit);
+        var globalPermitLimit = Math.Max(1, isTextSearch ? globalTextSearchPermitLimit : globalBarcodePermitLimit);
         var identity = !string.IsNullOrWhiteSpace(userId)
             ? userId.Trim()
             : (!string.IsNullOrWhiteSpace(remoteIp) ? remoteIp.Trim() : "anonymous");
@@ -38,7 +46,10 @@ public static class ExternalCatalogRateLimitResolver
             true,
             $"{identity}:{bucket}",
             permitLimit,
-            normalizedWindow);
+            normalizedWindow,
+            $"global:{bucket}",
+            globalPermitLimit,
+            normalizedSegments);
     }
 
     private static bool IsExternalCatalogPath(string requestPath)

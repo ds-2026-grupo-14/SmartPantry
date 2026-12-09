@@ -115,7 +115,6 @@
           <app-dietary-alert
             [status]="dietaryStatus()"
             [matchedTerms]="item.dietaryEvaluation?.matchedTerms ?? []"
-            [informationalMessage]="item.dietaryEvaluation?.informationalMessage"
           />
         } @else {
           <div class="alert alert-light border text-muted mb-0" role="status">

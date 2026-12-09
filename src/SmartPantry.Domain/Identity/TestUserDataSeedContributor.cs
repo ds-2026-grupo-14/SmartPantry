@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +31,11 @@ public class TestUserDataSeedContributor : IDataSeedContributor, ITransientDepen
 
     public async Task SeedAsync(DataSeedContext context)
     {
+        if (IsProductionEnvironment() && !_configuration.GetValue<bool>("Seed:TestUser:Enabled"))
+        {
+            return;
+        }
+
         using (_currentTenant.Change(context?.TenantId))
         {
             const string userName = "user";
@@ -50,5 +56,12 @@ public class TestUserDataSeedContributor : IDataSeedContributor, ITransientDepen
             (await _userManager.CreateAsync(user, password)).CheckErrors();
             // Deliberadamente NO se asigna el rol "admin"
         }
+    }
+
+    private static bool IsProductionEnvironment()
+    {
+        var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        return string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase);
     }
 }

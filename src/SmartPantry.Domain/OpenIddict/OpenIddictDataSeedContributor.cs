@@ -12,7 +12,7 @@ using Volo.Abp.Uow;
 
 namespace SmartPantry.OpenIddict;
 
-/* Creates initial data that is needed to property run the application
+/* Creates initial data that is needed to properly run the application
  * and make client-to-server communication possible.
  */
 public class OpenIddictDataSeedContributor : OpenIddictDataSeedContributorBase, IDataSeedContributor, ITransientDependency
@@ -36,17 +36,18 @@ public class OpenIddictDataSeedContributor : OpenIddictDataSeedContributorBase, 
 
     private async Task CreateScopesAsync()
     {
-        await CreateScopesAsync(new OpenIddictScopeDescriptor 
+        await CreateScopesAsync(new OpenIddictScopeDescriptor
         {
-            Name = "SmartPantry", 
-            DisplayName = "SmartPantry API", 
+            Name = "SmartPantry",
+            DisplayName = "SmartPantry API",
             Resources = { "SmartPantry" }
         });
     }
 
     private async Task CreateApplicationsAsync()
     {
-        var commonScopes = new List<string> {
+        var commonScopes = new List<string>
+        {
             OpenIddictConstants.Permissions.Scopes.Address,
             OpenIddictConstants.Permissions.Scopes.Email,
             OpenIddictConstants.Permissions.Scopes.Phone,
@@ -57,13 +58,32 @@ public class OpenIddictDataSeedContributor : OpenIddictDataSeedContributorBase, 
 
         var configurationSection = Configuration.GetSection("OpenIddict:Applications");
 
-
         // Console Test / Angular Client
-        
         var appClientId = configurationSection["SmartPantry_App:ClientId"];
         if (!appClientId.IsNullOrWhiteSpace())
         {
             var appClientRootUrl = configurationSection["SmartPantry_App:RootUrl"]?.TrimEnd('/');
+            var grantTypes = new List<string>
+            {
+                OpenIddictConstants.GrantTypes.AuthorizationCode,
+                OpenIddictConstants.GrantTypes.RefreshToken
+            };
+
+            var allowLegacyGrants = Configuration.GetValue(
+                "OpenIddict:Applications:SmartPantry_App:AllowLegacyGrants",
+                defaultValue: !IsProductionEnvironment());
+            if (allowLegacyGrants)
+            {
+                grantTypes.Add(OpenIddictConstants.GrantTypes.Password);
+                grantTypes.Add(OpenIddictConstants.GrantTypes.ClientCredentials);
+                grantTypes.Add("LinkLogin");
+                grantTypes.Add("Impersonation");
+            }
+
+            var redirectUris = !string.IsNullOrWhiteSpace(appClientRootUrl)
+                ? new List<string> { appClientRootUrl }
+                : new List<string>();
+
             await CreateOrUpdateApplicationAsync(
                 applicationType: OpenIddictConstants.ApplicationTypes.Web,
                 name: appClientId!,
@@ -71,33 +91,26 @@ public class OpenIddictDataSeedContributor : OpenIddictDataSeedContributorBase, 
                 consentType: OpenIddictConstants.ConsentTypes.Implicit,
                 displayName: "Console Test / Angular Application",
                 secret: null,
-                grantTypes: new List<string> {
-                    OpenIddictConstants.GrantTypes.AuthorizationCode,
-                    OpenIddictConstants.GrantTypes.Password,
-                    OpenIddictConstants.GrantTypes.ClientCredentials,
-                    OpenIddictConstants.GrantTypes.RefreshToken,
-                    "LinkLogin",
-                    "Impersonation"
-                },
+                grantTypes: grantTypes,
                 scopes: commonScopes,
-                redirectUris: new List<string> { appClientRootUrl },
-                postLogoutRedirectUris: new List<string> { appClientRootUrl },
+                redirectUris: redirectUris,
+                postLogoutRedirectUris: redirectUris,
                 clientUri: appClientRootUrl,
                 logoUri: "/images/clients/angular.svg"
             );
         }
-
-        
-        
-
-
-
 
         // Swagger Client
         var swaggerClientId = configurationSection["SmartPantry_Swagger:ClientId"];
         if (!swaggerClientId.IsNullOrWhiteSpace())
         {
             var swaggerRootUrl = configurationSection["SmartPantry_Swagger:RootUrl"]?.TrimEnd('/');
+            var swaggerRedirectUris = !string.IsNullOrWhiteSpace(swaggerRootUrl)
+                ? new List<string> { $"{swaggerRootUrl}/swagger/oauth2-redirect.html" }
+                : new List<string>();
+            var swaggerClientUri = !string.IsNullOrWhiteSpace(swaggerRootUrl)
+                ? swaggerRootUrl.EnsureEndsWith('/') + "swagger"
+                : null;
 
             await CreateOrUpdateApplicationAsync(
                 applicationType: OpenIddictConstants.ApplicationTypes.Web,
@@ -106,14 +119,19 @@ public class OpenIddictDataSeedContributor : OpenIddictDataSeedContributorBase, 
                 consentType: OpenIddictConstants.ConsentTypes.Implicit,
                 displayName: "Swagger Application",
                 secret: null,
-                grantTypes: new List<string> { OpenIddictConstants.GrantTypes.AuthorizationCode, },
+                grantTypes: new List<string> { OpenIddictConstants.GrantTypes.AuthorizationCode },
                 scopes: commonScopes,
-                redirectUris: new List<string> { $"{swaggerRootUrl}/swagger/oauth2-redirect.html" },
-                clientUri: swaggerRootUrl.EnsureEndsWith('/') + "swagger",
+                redirectUris: swaggerRedirectUris,
+                clientUri: swaggerClientUri,
                 logoUri: "/images/clients/swagger.svg"
             );
         }
+    }
 
-
+    private static bool IsProductionEnvironment()
+    {
+        var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        return string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase);
     }
 }

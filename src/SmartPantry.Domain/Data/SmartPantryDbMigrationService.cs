@@ -55,6 +55,7 @@ public class SmartPantryDbMigrationService : ITransientDependency
 
         Logger.LogInformation($"Successfully completed host database migrations.");
 
+#pragma warning disable CS0162
         if (MultiTenancyConsts.IsEnabled)
         {
             
@@ -87,6 +88,7 @@ public class SmartPantryDbMigrationService : ITransientDependency
 
             Logger.LogInformation("Successfully completed all database migrations.");
         }
+#pragma warning restore CS0162
         Logger.LogInformation("You can safely end this process...");
     }
 

@@ -109,6 +109,16 @@ public class AuditRegressionDomainTests
         item.Unit.ShouldBe("ml");
         item.ExpirationDate.ShouldBe(newDate);
         item.PrivateNotes.ShouldBe("Guardar en heladera");
+
+        // 5. Overflowing MaxQuantityDecimal produces distinct message (not "must be > 0")
+        var maxEx = Should.Throw<BusinessException>(() =>
+            item.UpdateDetails(
+                quantity: PantryConsts.MaxQuantityDecimal + 1m,
+                unit: "ml",
+                expirationDate: newDate,
+                privateNotes: null));
+        maxEx.Code.ShouldBe("SmartPantry:PantryItem:InvalidQuantity");
+        maxEx.Message.ShouldContain(PantryConsts.MaxQuantityDecimal.ToString());
     }
 
     [Fact]

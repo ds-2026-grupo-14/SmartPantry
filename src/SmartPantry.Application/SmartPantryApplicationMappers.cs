@@ -19,8 +19,22 @@ public partial class SmartPantryBookToBookDtoMapper : MapperBase<Book, BookDto>
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class SmartPantryCreateUpdateBookDtoToBookMapper : MapperBase<CreateUpdateBookDto, Book>
 {
+    [MapperIgnoreTarget(nameof(Book.Id))]
+    [MapperIgnoreTarget(nameof(Book.ExtraProperties))]
+    [MapperIgnoreTarget(nameof(Book.ConcurrencyStamp))]
+    [MapperIgnoreTarget(nameof(Book.CreationTime))]
+    [MapperIgnoreTarget(nameof(Book.CreatorId))]
+    [MapperIgnoreTarget(nameof(Book.LastModificationTime))]
+    [MapperIgnoreTarget(nameof(Book.LastModifierId))]
     public override partial Book Map(CreateUpdateBookDto source);
 
+    [MapperIgnoreTarget(nameof(Book.Id))]
+    [MapperIgnoreTarget(nameof(Book.ExtraProperties))]
+    [MapperIgnoreTarget(nameof(Book.ConcurrencyStamp))]
+    [MapperIgnoreTarget(nameof(Book.CreationTime))]
+    [MapperIgnoreTarget(nameof(Book.CreatorId))]
+    [MapperIgnoreTarget(nameof(Book.LastModificationTime))]
+    [MapperIgnoreTarget(nameof(Book.LastModifierId))]
     public override partial void Map(CreateUpdateBookDto source, Book destination);
 }
 
@@ -35,8 +49,28 @@ public partial class SmartPantryAuthorToAuthorDtoMapper : MapperBase<Author, Aut
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class SmartPantryCreateUpdateAuthorDtoToAuthorMapper : MapperBase<CreateUpdateAuthorDto, Author>
 {
+    [MapperIgnoreTarget(nameof(Author.Id))]
+    [MapperIgnoreTarget(nameof(Author.ExtraProperties))]
+    [MapperIgnoreTarget(nameof(Author.ConcurrencyStamp))]
+    [MapperIgnoreTarget(nameof(Author.CreationTime))]
+    [MapperIgnoreTarget(nameof(Author.CreatorId))]
+    [MapperIgnoreTarget(nameof(Author.LastModificationTime))]
+    [MapperIgnoreTarget(nameof(Author.LastModifierId))]
+    [MapperIgnoreTarget(nameof(Author.IsDeleted))]
+    [MapperIgnoreTarget(nameof(Author.DeleterId))]
+    [MapperIgnoreTarget(nameof(Author.DeletionTime))]
     public override partial Author Map(CreateUpdateAuthorDto source);
 
+    [MapperIgnoreTarget(nameof(Author.Id))]
+    [MapperIgnoreTarget(nameof(Author.ExtraProperties))]
+    [MapperIgnoreTarget(nameof(Author.ConcurrencyStamp))]
+    [MapperIgnoreTarget(nameof(Author.CreationTime))]
+    [MapperIgnoreTarget(nameof(Author.CreatorId))]
+    [MapperIgnoreTarget(nameof(Author.LastModificationTime))]
+    [MapperIgnoreTarget(nameof(Author.LastModifierId))]
+    [MapperIgnoreTarget(nameof(Author.IsDeleted))]
+    [MapperIgnoreTarget(nameof(Author.DeleterId))]
+    [MapperIgnoreTarget(nameof(Author.DeletionTime))]
     public override partial void Map(CreateUpdateAuthorDto source, Author destination);
 }
 

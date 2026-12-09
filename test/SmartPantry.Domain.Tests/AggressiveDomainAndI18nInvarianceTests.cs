@@ -274,6 +274,12 @@ public class AggressiveDomainAndI18nInvarianceTests
 
             itemRepo.GetListAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(_ => Task.FromResult(itemsDb.ToList()));
+            itemRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PantryItem, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+                .Returns(ci =>
+                {
+                    var pred = ci.ArgAt<System.Linq.Expressions.Expression<Func<PantryItem, bool>>>(0).Compile();
+                    return Task.FromResult(itemsDb.Where(pred).ToList());
+                });
             productRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<Product, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(ci =>
                 {

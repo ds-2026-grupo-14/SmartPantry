@@ -60,8 +60,8 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
     [Fact]
     public async Task ProductAppService_DeleteAsync_Should_Block_CrossUser_Cascade_Destruction_When_Referenced_In_Pantry()
     {
-        var userAId = Guid.NewGuid();
-        var userBId = Guid.NewGuid();
+        var userAId = await CreateRealUserAsync("userA");
+        var userBId = await CreateRealUserAsync("userB");
 
         var product = await _productAppService.CreateAsync(new CreateProductDto
         {
@@ -90,10 +90,21 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
             ex.Code.ShouldBe(SmartPantryDomainErrorCodes.ProductInUseByPantry);
         }
 
+        // Even bypassing AppService directly via repository must fail at DB FK Restrict level!
+        await Should.ThrowAsync<DbUpdateException>(async () =>
+        {
+            await WithUnitOfWorkAsync(async () =>
+            {
+                await _productRepository.DeleteAsync(product.Id, autoSave: true);
+            });
+        });
+
         // Verify User A's PantryItem AND the Product both remain completely intact
         await WithUnitOfWorkAsync(async () =>
         {
-            (await _productRepository.FindAsync(product.Id)).ShouldNotBeNull();
+            var intactProduct = await _productRepository.FindAsync(product.Id);
+            intactProduct.ShouldNotBeNull();
+            intactProduct.ConcurrencyStamp.ShouldNotBeNullOrWhiteSpace();
             (await _pantryItemRepository.FindAsync(userAItem.Id)).ShouldNotBeNull();
         });
 
@@ -115,7 +126,7 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
     [Fact]
     public async Task PantryAppService_UpdateAsync_Should_Not_Partially_Persist_When_Domain_Validation_Fails()
     {
-        var userId = Guid.NewGuid();
+        var userId = await CreateRealUserAsync("atomUser");
         var product = await _productAppService.CreateAsync(new CreateProductDto
         {
             Barcode = $"779ATOM{Guid.NewGuid():N}"[..16],
@@ -165,6 +176,22 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
             Sorting = "Price; DROP TABLE AppBooks--"
         });
         books.ShouldNotBeNull();
+
+        // ProductAppService.GetListAsync must also whitelist Sorting and reject Dynamic LINQ injection
+        var maliciousProducts = await _productAppService.GetListAsync(new PagedAndSortedResultRequestDto
+        {
+            Sorting = "Invalid(); System.Environment.Exit(1)"
+        });
+        maliciousProducts.ShouldNotBeNull();
+
+        foreach (var validSort in new[] { "name asc", "name desc", "barcode asc", "barcode desc", "brand asc", "brand desc", "category asc", "category desc", "nutriscore asc", "nutriscore desc", "novagroup asc", "novagroup desc", "id asc", "id desc" })
+        {
+            var sorted = await _productAppService.GetListAsync(new PagedAndSortedResultRequestDto
+            {
+                Sorting = validSort
+            });
+            sorted.ShouldNotBeNull();
+        }
 
         // 2. Null or whitespace DownloadToken must throw AbpAuthorizationException (never ArgumentNullException 500)
         var authorNullEx = await Should.ThrowAsync<AbpAuthorizationException>(async () =>
@@ -248,6 +275,20 @@ public class AuditRegressionEfCoreTests : SmartPantryEntityFrameworkCoreTestBase
 
         using var sqlServerDbContext = new SmartPantryDbContext(options);
         sqlServerDbContext.Database.HasPendingModelChanges().ShouldBeFalse();
+    }
+
+    private async Task<Guid> CreateRealUserAsync(string prefix)
+    {
+        var userId = Guid.NewGuid();
+        var userRepository = GetRequiredService<IIdentityUserRepository>();
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var userName = $"{prefix}_{userId:N}"[..Math.Min(32, prefix.Length + 9)];
+            await userRepository.InsertAsync(
+                new IdentityUser(userId, userName, $"{userName}@smartpantry.local"),
+                autoSave: true);
+        });
+        return userId;
     }
 
     private static ClaimsPrincipal CreateUserPrincipal(Guid userId)

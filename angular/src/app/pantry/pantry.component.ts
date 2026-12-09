@@ -15,7 +15,6 @@ import { Subscription, catchError, of, switchMap, tap } from 'rxjs';
 import {
   ListService,
   LocalizationPipe,
-  LocalizationService,
   PagedAndSortedResultRequestDto,
 } from '@abp/ng.core';
 import {
@@ -75,8 +74,8 @@ const COLLAPSIBLE_NOTE_CHAR_LIMIT = 120;
 const COLLAPSIBLE_NOTE_LINE_LIMIT = 3;
 const EXPIRATION_WARNING_TYPE = 'Expiration';
 const DIETARY_WARNING_TYPE = 'DietaryPreference';
-const EXPIRED_WARNING_REGEX = /^Vencido el (\d{2}\/\d{2}\/\d{4})$/;
-const EXPIRING_SOON_WARNING_REGEX = /^Próximo a vencer el (\d{2}\/\d{2}\/\d{4})$/;
+const EXPIRED_WARNING_REGEX = /^Vencido el (\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})$/;
+const EXPIRING_SOON_WARNING_REGEX = /^Próximo a vencer el (\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})$/;
 const DIETARY_MATCH_WARNING_REGEX =
   /^Advertencia informativa: coincidencia detectada con sus preferencias:\s*(.+)$/;
 const DIETARY_UNVERIFIABLE_WARNING_REGEX =
@@ -137,7 +136,6 @@ export class PantryComponent {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly confirmation = inject(ConfirmationService);
-  private readonly localization = inject(LocalizationService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly PantryItemState = PantryItemState;
@@ -155,7 +153,7 @@ export class PantryComponent {
     { value: 'g', labelKey: '::Pantry:Unit:G', aliases: ['g'] },
     { value: 'l', labelKey: '::Pantry:Unit:L', aliases: ['l'] },
     { value: 'ml', labelKey: '::Pantry:Unit:Ml', aliases: ['ml'] },
-    { value: 'units', labelKey: '::Pantry:Unit:Units', aliases: ['unidades', 'units'] },
+    { value: 'units', labelKey: '::Pantry:Unit:Units', aliases: ['unidades', 'unidad', 'units', 'unit'] },
   ];
   readonly categoryOptions: ReadonlyArray<{ value: ItemCategory; labelKey: string }> = [
     { value: ItemCategory.Dairy, labelKey: '::Enum:ItemCategory.1' },
@@ -636,14 +634,6 @@ export class PantryComponent {
     return `${year}-${month}-${day}`;
   }
 
-  private resolvePresetLocalizedText(preset: PresetUnitOption): string {
-    const localized = this.localization.instant(preset.labelKey)?.trim();
-    if (localized && localized !== preset.labelKey) {
-      return localized;
-    }
-    return preset.value;
-  }
-
   private findPresetUnit(unitValue: string | null | undefined): PresetUnitOption | undefined {
     const normalized = unitValue?.trim().toLowerCase();
     if (!normalized) {
@@ -652,8 +642,7 @@ export class PantryComponent {
     return this.presetUnits.find(
       preset =>
         preset.value.toLowerCase() === normalized ||
-        preset.aliases.includes(normalized) ||
-        this.resolvePresetLocalizedText(preset).toLowerCase() === normalized,
+        preset.aliases.includes(normalized),
     );
   }
 
@@ -684,7 +673,7 @@ export class PantryComponent {
       return trimmed ? trimmed : null;
     }
     const matched = this.findPresetUnit(unitSelection);
-    return matched ? this.resolvePresetLocalizedText(matched) : unitSelection;
+    return matched ? matched.value : unitSelection;
   }
 
   edit(item: PantryItemDto) {

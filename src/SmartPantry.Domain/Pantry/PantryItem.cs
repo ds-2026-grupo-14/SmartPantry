@@ -1,6 +1,7 @@
 using System;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
+using Volo.Abp.Timing;
 
 namespace SmartPantry.Pantry;
 
@@ -9,10 +10,15 @@ public class PantryItem : AuditedAggregateRoot<Guid>
     public Guid UserId { get; private set; }
     public Guid ProductId { get; private set; }
     public PantryItemState State { get; private set; }
+
+    [DisableDateTimeNormalization]
     public DateTime? ExpirationDate { get; private set; }
+
     public decimal? Quantity { get; private set; }
     public string? Unit { get; private set; }
     public string? PrivateNotes { get; private set; }
+
+    [DisableDateTimeNormalization]
     public DateTime? ConsumedDate { get; private set; }
 
     // Constructor sin parámetros requerido por Entity Framework Core
@@ -66,12 +72,7 @@ public class PantryItem : AuditedAggregateRoot<Guid>
         DateTime? expirationDate,
         string? privateNotes)
     {
-        if (quantity.HasValue &&
-            (quantity.Value < PantryConsts.MinPositiveQuantityDecimal ||
-             quantity.Value > PantryConsts.MaxQuantityDecimal))
-        {
-            throw new BusinessException("SmartPantry:PantryItem:InvalidQuantity", "La cantidad debe ser mayor a 0.");
-        }
+        ValidateQuantity(quantity);
 
         var normalizedUnit = unit?.Trim();
         if (!string.IsNullOrEmpty(normalizedUnit) && normalizedUnit.Length > PantryConsts.MaxUnitLength)
@@ -117,13 +118,28 @@ public class PantryItem : AuditedAggregateRoot<Guid>
 
     public void SetQuantity(decimal? quantity)
     {
-        if (quantity.HasValue &&
-            (quantity.Value < PantryConsts.MinPositiveQuantityDecimal ||
-             quantity.Value > PantryConsts.MaxQuantityDecimal))
+        ValidateQuantity(quantity);
+        Quantity = quantity;
+    }
+
+    private static void ValidateQuantity(decimal? quantity)
+    {
+        if (!quantity.HasValue)
+        {
+            return;
+        }
+
+        if (quantity.Value < PantryConsts.MinPositiveQuantityDecimal)
         {
             throw new BusinessException("SmartPantry:PantryItem:InvalidQuantity", "La cantidad debe ser mayor a 0.");
         }
-        Quantity = quantity;
+
+        if (quantity.Value > PantryConsts.MaxQuantityDecimal)
+        {
+            throw new BusinessException(
+                "SmartPantry:PantryItem:InvalidQuantity",
+                $"La cantidad no puede superar {PantryConsts.MaxQuantityDecimal}.");
+        }
     }
 
     public void SetUnit(string? unit)

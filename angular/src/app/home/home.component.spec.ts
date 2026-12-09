@@ -48,6 +48,8 @@ describe('HomeComponent', () => {
   it('should show login button and keep original hero sizing when unauthenticated', async () => {
     const el = await setup(false);
 
+    expect(fixture.componentInstance.hasLoggedIn).toBe(false);
+
     const heroCard = el.querySelector<HTMLElement>('.hero-card');
     expect(heroCard).not.toBeNull();
     expect(heroCard?.classList.contains('hero-card--compact')).toBe(false);
@@ -67,6 +69,8 @@ describe('HomeComponent', () => {
 
   it('should hide GoToPantry button in compact hero card while keeping it in lower cards when authenticated', async () => {
     const el = await setup(true);
+
+    expect(fixture.componentInstance.hasLoggedIn).toBe(true);
 
     const heroCard = el.querySelector<HTMLElement>('.hero-card');
     expect(heroCard).not.toBeNull();

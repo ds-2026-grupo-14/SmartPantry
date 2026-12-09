@@ -25,4 +25,11 @@ public static class SmartPantryPermissions
     {
         public const string Default = GroupName + ".IntegrationMetrics";
     }
+
+    public static class Products
+    {
+        public const string Default = GroupName + ".Products";
+        public const string Edit = Default + ".Edit";
+        public const string Delete = Default + ".Delete";
+    }
 }

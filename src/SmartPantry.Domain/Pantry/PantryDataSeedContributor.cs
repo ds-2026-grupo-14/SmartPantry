@@ -35,8 +35,9 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
         var product = await GetOrCreateSampleProductAsync("7791234567890", "Leche Entera Clásica", ItemCategory.Dairy, "La Serenísima", "1 L");
         var today = DateTime.Today;
 
-        // 1. Sembrado para DefaultUserId (compatibilidad histórica)
-        if (await _pantryItemRepository.GetCountAsync() == 0)
+        // 1. Sembrado para DefaultUserId únicamente si ese usuario existe en AbpUsers (integridad FK)
+        var legacyUser = await _userManager.FindByIdAsync(DefaultUserId.ToString());
+        if (legacyUser != null && await _pantryItemRepository.GetCountAsync() == 0)
         {
             var expiredItem = new PantryItem(
                 _guidGenerator.Create(),
@@ -45,7 +46,7 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
                 today.AddDays(-2),
                 PantryItemState.Active,
                 quantity: 1m,
-                unit: "unidad"
+                unit: "units"
             );
 
             var expiringSoonItem = new PantryItem(
@@ -55,7 +56,7 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
                 today.AddDays(2),
                 PantryItemState.Active,
                 quantity: 2m,
-                unit: "litros"
+                unit: "l"
             );
 
             var farFutureItem = new PantryItem(
@@ -65,7 +66,7 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
                 today.AddMonths(6),
                 PantryItemState.Active,
                 quantity: 5m,
-                unit: "unidades"
+                unit: "units"
             );
 
             var noDateItem = new PantryItem(
@@ -85,7 +86,7 @@ public class PantryDataSeedContributor : IDataSeedContributor, ITransientDepende
                 today.AddDays(10),
                 PantryItemState.Consumed,
                 quantity: 1m,
-                unit: "botella"
+                unit: "units"
             );
 
             await _pantryItemRepository.InsertAsync(expiredItem, autoSave: true);
