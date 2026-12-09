@@ -128,13 +128,14 @@ dotnet test ./SmartPantry.slnx --configuration Release --no-build
 Incluye pruebas unitarias de dominio (`SmartPantry.Domain.Tests`), pruebas de aplicación con mocks `NSubstitute` (`SmartPantry.Application.Tests`) y pruebas de integración reales sobre EF Core SQLite (`SmartPantry.EntityFrameworkCore.Tests`), cubriendo los 4 casos obligatorios de integración (`RF-08`, `RF-10`/`RF-11`/`RF-14`, `RF-12` y `RF-15`).
 
 ### 2. Medición Oficial de Cobertura Unitaria (`CodeCoverage.runsettings`)
-El archivo [`CodeCoverage.runsettings`](./CodeCoverage.runsettings) incluye exclusivamente los ensamblados propios `SmartPantry.Domain.dll` y `SmartPantry.Application.dll` (`IncludeTestAssembly=False`) y excluye DTOs, migraciones, código generado, mappers, módulos de configuración, seeders y el wrapper temporal del worker:
+El archivo [`CodeCoverage.runsettings`](./CodeCoverage.runsettings) incluye exclusivamente los ensamblados propios `SmartPantry.Domain.dll` y `SmartPantry.Application.dll` (`IncludeTestAssembly=False`) y excluye DTOs, migraciones, código generado, mappers, módulos de configuración, seeders y el wrapper temporal del worker. La medición unitaria ejecuta únicamente los proyectos de pruebas unitarias (`SmartPantry.Domain.Tests` y `SmartPantry.Application.Tests`, excluyendo las pruebas de integración EF Core SQLite):
 
 ```powershell
-dotnet test ./SmartPantry.slnx --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura"
+if (Test-Path ./TestResults) { Remove-Item -Recurse -Force ./TestResults }
+dotnet test ./test/SmartPantry.Domain.Tests/SmartPantry.Domain.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
+dotnet test ./test/SmartPantry.Application.Tests/SmartPantry.Application.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
 ```
-El reporte XML consolidado queda en `TestResults/<guid>/*.cobertura.xml` y se verifica con:
-`100 * lines-covered / lines-valid >= 70.0%` (cobertura verificada del proyecto integrado: **95,93%** — `1085 / 1131` líneas ejecutables).
+Los reportes XML quedan en `TestResults/<guid>/*.cobertura.xml` y, al consolidarlos sin duplicar ensamblados, se verifica `100 * lines-covered / lines-valid >= 70.0%` (cobertura unitaria verificada: **78,86%** — `1037 / 1315` líneas ejecutables; ramas: **71,63%** — `500 / 698`).
 
 ### 3. Frontend (Angular 22 — Vitest + Build de Producción)
 ```powershell

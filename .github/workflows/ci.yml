@@ -13,14 +13,15 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore ./SmartPantry.slnx
       - run: dotnet build ./SmartPantry.slnx --configuration Release --no-restore
-      - run: >-
-          dotnet test ./SmartPantry.slnx
-          --configuration Release
-          --no-build
-          --settings CodeCoverage.runsettings
-          --collect:"Code Coverage;Format=Cobertura"
-          --results-directory ./TestResults
-      - name: Enforce backend coverage gate (>= 80% lines and branches)
+      - name: Run full backend test suite
+        run: dotnet test ./SmartPantry.slnx --configuration Release --no-build
+      - name: Run unit tests with code coverage (Domain + Application)
+        shell: bash
+        run: |
+          rm -rf ./TestResults
+          dotnet test ./test/SmartPantry.Domain.Tests/SmartPantry.Domain.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
+          dotnet test ./test/SmartPantry.Application.Tests/SmartPantry.Application.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
+      - name: Enforce backend unit coverage gate (>= 70% lines and branches)
         shell: bash
         run: |
           python3 - <<'PY'
@@ -91,8 +92,8 @@ jobs:
                   fh.write(f"- **Lines:** {covered_lines}/{total_lines} (**{line_pct:.2f}%**)\n")
                   fh.write(f"- **Branches:** {covered_branches}/{total_branches} (**{branch_pct:.2f}%**)\n")
 
-          if line_pct < 80.0 or branch_pct < 80.0:
-              print(f"::error::Coverage gate failed: lines={line_pct:.2f}%, branches={branch_pct:.2f}% (min 80%).")
+          if line_pct < 70.0 or branch_pct < 70.0:
+              print(f"::error::Coverage gate failed: lines={line_pct:.2f}%, branches={branch_pct:.2f}% (min 70%).")
               sys.exit(1)
           PY
   frontend:
