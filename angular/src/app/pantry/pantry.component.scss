@@ -1,0 +1,64 @@
+.pantry {
+  max-width: 100%;
+  overflow-x: hidden;
+
+  .pantry-table {
+    table-layout: auto;
+    width: 100%;
+
+    td,
+    th {
+      word-break: break-word;
+    }
+  }
+
+  .pantry-row-expired > td {
+    --bs-table-bg-type: rgba(var(--bs-danger-rgb), 0.06);
+    background-color: rgba(var(--bs-danger-rgb), 0.06);
+
+    &:first-child {
+      box-shadow: inset 4px 0 0 var(--bs-danger);
+    }
+  }
+
+  .pantry-row-expiring-soon > td {
+    --bs-table-bg-type: rgba(var(--bs-warning-rgb), 0.08);
+    background-color: rgba(var(--bs-warning-rgb), 0.08);
+
+    &:first-child {
+      box-shadow: inset 4px 0 0 var(--bs-warning);
+    }
+  }
+
+  .pantry-card-expired {
+    border-left: 4px solid var(--bs-danger) !important;
+    background-color: rgba(var(--bs-danger-rgb), 0.05);
+  }
+
+  .pantry-card-expiring-soon {
+    border-left: 4px solid var(--bs-warning) !important;
+    background-color: rgba(var(--bs-warning-rgb), 0.07);
+  }
+
+  .pantry-note-text {
+    white-space: pre-line;
+    word-break: break-word;
+  }
+
+  .pantry-note-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .pantry-consumed {
+    opacity: 0.65;
+
+    strong,
+    .pantry-product-name {
+      text-decoration: line-through;
+    }
+  }
+}

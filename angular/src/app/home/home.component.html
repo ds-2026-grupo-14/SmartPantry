@@ -1,0 +1,88 @@
+<div class="smart-pantry-home">
+  <div class="row mb-4">
+    <div class="col-12">
+      <div
+        class="card shadow-sm border-0 bg-primary text-white hero-card"
+        [class.p-4]="!hasLoggedIn"
+        [class.hero-card--compact]="hasLoggedIn"
+      >
+        <div class="card-body">
+          <h1 class="display-6 fw-bold mb-3 hero-title">
+            {{ '::Home:WelcomeTitle' | abpLocalization }}
+          </h1>
+          <p
+            class="lead hero-subtitle"
+            [class.mb-4]="!hasLoggedIn"
+            [class.mb-0]="hasLoggedIn"
+          >
+            {{ '::Home:Subtitle' | abpLocalization }}
+          </p>
+          @if (!hasLoggedIn) {
+            <button type="button" class="btn btn-light btn-lg text-primary fw-semibold" (click)="login()">
+              <i class="fa-solid fa-right-to-bracket me-2"></i>{{ 'AbpAccount::Login' | abpLocalization }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-md-4">
+      <div class="card h-100 shadow-sm border-0">
+        <div class="card-body d-flex flex-column">
+          <div class="feature-icon bg-primary bg-opacity-10 text-primary rounded-3 p-3 mb-3 d-inline-block">
+            <i class="fa-solid fa-box-open fa-2x"></i>
+          </div>
+          <h5 class="card-title fw-bold">{{ '::Home:PantryCardTitle' | abpLocalization }}</h5>
+          <p class="card-text text-muted flex-grow-1">
+            {{ '::Home:PantryCardDescription' | abpLocalization }}
+          </p>
+          @if (hasLoggedIn) {
+            <a routerLink="/pantry" class="btn btn-outline-primary mt-2">
+              {{ '::Home:GoToPantry' | abpLocalization }} <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card h-100 shadow-sm border-0">
+        <div class="card-body d-flex flex-column">
+          <div class="feature-icon bg-success bg-opacity-10 text-success rounded-3 p-3 mb-3 d-inline-block">
+            <i class="fa-solid fa-barcode fa-2x"></i>
+          </div>
+          <h5 class="card-title fw-bold">{{ '::Home:CatalogCardTitle' | abpLocalization }}</h5>
+          <p class="card-text text-muted flex-grow-1">
+            {{ '::Home:CatalogCardDescription' | abpLocalization }}
+          </p>
+          @if (hasLoggedIn) {
+            <a routerLink="/catalog" class="btn btn-outline-success mt-2">
+              {{ '::Home:GoToCatalog' | abpLocalization }} <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card h-100 shadow-sm border-0">
+        <div class="card-body d-flex flex-column">
+          <div class="feature-icon bg-warning bg-opacity-10 text-warning rounded-3 p-3 mb-3 d-inline-block">
+            <i class="fa-solid fa-shield-halved fa-2x"></i>
+          </div>
+          <h5 class="card-title fw-bold">{{ '::Home:PreferencesCardTitle' | abpLocalization }}</h5>
+          <p class="card-text text-muted flex-grow-1">
+            {{ '::Home:PreferencesCardDescription' | abpLocalization }}
+          </p>
+          @if (hasLoggedIn) {
+            <a routerLink="/preferences" class="btn btn-outline-warning mt-2">
+              {{ '::Home:GoToPreferences' | abpLocalization }} <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,20 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS base
+USER $APP_UID
+EXPOSE 8080
+EXPOSE 8081
+
+COPY bin/Release/net10.0/publish/ app/
+WORKDIR /app
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG CERT_PASSWORD
+WORKDIR /src
+RUN test -n "$CERT_PASSWORD" || (echo "CERT_PASSWORD build argument is required." >&2 && exit 1)
+RUN dotnet dev-certs https -v -ep openiddict.pfx -p "$CERT_PASSWORD"
+RUN chmod 600 openiddict.pfx
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build --chown=$APP_UID:$APP_UID /src/openiddict.pfx .
+
+ENTRYPOINT ["dotnet", "SmartPantry.HttpApi.Host.dll"]

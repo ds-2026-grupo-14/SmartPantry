@@ -1,0 +1,260 @@
+<abp-modal
+  [visible]="visible()"
+  (visibleChange)="onModalVisibleChange($event)"
+  [busy]="isSaving()"
+  [options]="modalOptions"
+  [suppressUnsavedChangesWarning]="true"
+>
+  <ng-template #abpHeader>
+    <div class="d-flex flex-column gap-1 pe-3">
+      <h3 class="h5 mb-0">{{ '::Catalog:ManualModal:Title' | abpLocalization }}</h3>
+      <small class="text-muted">
+        {{ '::Catalog:ManualModal:Subtitle' | abpLocalization }}
+      </small>
+    </div>
+  </ng-template>
+
+  <ng-template #abpBody>
+    <form
+      id="manual-product-form"
+      class="manual-product-modal d-flex flex-column gap-3"
+      [formGroup]="manualForm"
+      (ngSubmit)="submit()"
+      novalidate
+    >
+      @if (saveError(); as errorKey) {
+        <div class="alert alert-danger mb-0" role="alert">
+          <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>{{ errorKey | abpLocalization }}
+        </div>
+      }
+
+      <div class="row g-3">
+        <!-- Nombre (obligatorio) -->
+        <div class="col-12 col-md-7">
+          <label for="manual-product-name" class="form-label fw-semibold">
+            {{ '::Catalog:ProductName' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <input
+            id="manual-product-name"
+            type="text"
+            class="form-control"
+            formControlName="name"
+            [placeholder]="'::Catalog:ProductNamePlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.name.invalid &&
+              (manualForm.controls.name.touched || manualForm.controls.name.dirty)
+            "
+          />
+          @if (
+            manualForm.controls.name.hasError('required') &&
+            (manualForm.controls.name.touched || manualForm.controls.name.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:ProductNameRequired' | abpLocalization }}
+            </div>
+          } @else if (
+            manualForm.controls.name.hasError('maxlength') &&
+            (manualForm.controls.name.touched || manualForm.controls.name.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:ProductNameMaxLength' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Categoría interna (obligatorio) -->
+        <div class="col-12 col-md-5">
+          <label for="manual-product-category" class="form-label fw-semibold">
+            {{ '::Catalog:SelectCategory' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <select
+            id="manual-product-category"
+            class="form-select"
+            formControlName="category"
+            [class.is-invalid]="
+              manualForm.controls.category.invalid &&
+              (manualForm.controls.category.touched || manualForm.controls.category.dirty)
+            "
+          >
+            <option [ngValue]="null" disabled>
+              {{ '::Catalog:SelectCategory' | abpLocalization }}
+            </option>
+            @for (option of categoryOptions; track option.value) {
+              <option [ngValue]="option.value">
+                {{ option.labelKey | abpLocalization }}
+              </option>
+            }
+          </select>
+          @if (
+            manualForm.controls.category.hasError('required') &&
+            (manualForm.controls.category.touched || manualForm.controls.category.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:CategoryRequired' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Código de barras (opcional) -->
+        <div class="col-12">
+          <label for="manual-product-barcode" class="form-label fw-semibold">
+            {{ '::Catalog:ManualModal:BarcodeOptional' | abpLocalization }}
+          </label>
+          <input
+            id="manual-product-barcode"
+            type="text"
+            inputmode="numeric"
+            class="form-control font-monospace"
+            formControlName="barcode"
+            [placeholder]="'::Catalog:ManualModal:BarcodePlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.barcode.invalid &&
+              (manualForm.controls.barcode.touched || manualForm.controls.barcode.dirty)
+            "
+          />
+          <div class="form-text">
+            {{ '::Catalog:ManualModal:BarcodeHint' | abpLocalization }}
+          </div>
+          @if (
+            manualForm.controls.barcode.hasError('barcodeFormat') &&
+            (manualForm.controls.barcode.touched || manualForm.controls.barcode.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:Validation:BarcodeFormat' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Marca u origen (opcional) -->
+        <div class="col-12 col-md-6">
+          <label for="manual-product-brand" class="form-label fw-semibold">
+            {{ '::Catalog:ManualModal:BrandOptional' | abpLocalization }}
+          </label>
+          <input
+            id="manual-product-brand"
+            type="text"
+            class="form-control"
+            formControlName="brand"
+            [placeholder]="'::Catalog:ManualModal:BrandPlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.brand.invalid &&
+              (manualForm.controls.brand.touched || manualForm.controls.brand.dirty)
+            "
+          />
+          @if (
+            manualForm.controls.brand.hasError('maxlength') &&
+            (manualForm.controls.brand.touched || manualForm.controls.brand.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:ManualModal:Validation:BrandMaxLength' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Presentación (opcional) -->
+        <div class="col-12 col-md-6">
+          <label for="manual-product-quantity" class="form-label fw-semibold">
+            {{ '::Catalog:ManualModal:QuantityOptional' | abpLocalization }}
+          </label>
+          <input
+            id="manual-product-quantity"
+            type="text"
+            class="form-control"
+            formControlName="quantity"
+            [placeholder]="'::Catalog:ManualModal:QuantityPlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.quantity.invalid &&
+              (manualForm.controls.quantity.touched || manualForm.controls.quantity.dirty)
+            "
+          />
+          @if (
+            manualForm.controls.quantity.hasError('maxlength') &&
+            (manualForm.controls.quantity.touched || manualForm.controls.quantity.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:ManualModal:Validation:QuantityMaxLength' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Ingredientes (opcional) -->
+        <div class="col-12">
+          <label for="manual-product-ingredients" class="form-label fw-semibold">
+            {{ '::Catalog:ManualModal:IngredientsOptional' | abpLocalization }}
+          </label>
+          <textarea
+            id="manual-product-ingredients"
+            rows="3"
+            class="form-control"
+            formControlName="ingredients"
+            [placeholder]="'::Catalog:ManualModal:IngredientsPlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.ingredients.invalid &&
+              (manualForm.controls.ingredients.touched || manualForm.controls.ingredients.dirty)
+            "
+          ></textarea>
+          @if (
+            manualForm.controls.ingredients.hasError('maxlength') &&
+            (manualForm.controls.ingredients.touched || manualForm.controls.ingredients.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:ManualModal:Validation:IngredientsMaxLength' | abpLocalization }}
+            </div>
+          }
+        </div>
+
+        <!-- Alérgenos (opcional) -->
+        <div class="col-12">
+          <label for="manual-product-allergens" class="form-label fw-semibold">
+            {{ '::Catalog:ManualModal:AllergensOptional' | abpLocalization }}
+          </label>
+          <input
+            id="manual-product-allergens"
+            type="text"
+            class="form-control"
+            formControlName="allergens"
+            [placeholder]="'::Catalog:ManualModal:AllergensPlaceholder' | abpLocalization"
+            [class.is-invalid]="
+              manualForm.controls.allergens.invalid &&
+              (manualForm.controls.allergens.touched || manualForm.controls.allergens.dirty)
+            "
+          />
+          @if (
+            manualForm.controls.allergens.hasError('maxlength') &&
+            (manualForm.controls.allergens.touched || manualForm.controls.allergens.dirty)
+          ) {
+            <div class="invalid-feedback d-block">
+              {{ '::Catalog:ManualModal:Validation:AllergensMaxLength' | abpLocalization }}
+            </div>
+          }
+        </div>
+      </div>
+    </form>
+  </ng-template>
+
+  <ng-template #abpFooter>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      abpClose
+      [disabled]="isSaving()"
+    >
+      {{ '::Catalog:Close' | abpLocalization }}
+    </button>
+
+    <button
+      id="manual-product-submit-btn"
+      type="button"
+      class="btn btn-primary"
+      (click)="submit()"
+      [disabled]="manualForm.invalid || isSaving()"
+    >
+      @if (isSaving()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      } @else {
+        <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>
+      }
+      {{ '::Catalog:ManualModal:Submit' | abpLocalization }}
+    </button>
+  </ng-template>
+</abp-modal>

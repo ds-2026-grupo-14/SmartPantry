@@ -1,0 +1,22 @@
+@use '../catalog-badges';
+
+.product-detail-modal {
+  .product-image-frame {
+    min-height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .product-detail-image {
+    max-height: 220px;
+    width: 100%;
+    object-fit: contain;
+  }
+
+  .no-image-placeholder {
+    min-height: 180px;
+    border-style: dashed !important;
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+  }
+}

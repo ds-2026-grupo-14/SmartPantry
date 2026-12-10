@@ -1,0 +1,45 @@
+:root {
+    --lpx-logo: url('images/logo/leptonxlite/logo-light-thumbnail.png');
+    --lpx-logo-icon: url('images/logo/leptonxlite/logo-light-thumbnail.png');
+}
+:root .abp-account-layout .lpx-brand-logo{
+    --lpx-logo: url('images/logo/leptonxlite/logo-dark-thumbnail.png');
+    background-position: left;
+}
+
+/* Merge the LeptonXLite language bar card and the Account form card into a single visual container */
+.abp-account-layout .col-md-8 > .card:has(~ .card) {
+    margin-bottom: 0 !important;
+    border-bottom: 0 !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.abp-account-layout .col-md-8 > .card:has(~ .card) > .card-body {
+    padding-bottom: 0.25rem;
+}
+
+.abp-account-layout .col-md-8 > .card:has(~ .card) > .card-body > .d-flex {
+    margin-bottom: 0 !important;
+}
+
+.abp-account-layout .col-md-8 > .card:has(~ .card) > .card-body > hr:last-child {
+    display: none;
+}
+
+.abp-account-layout .col-md-8 > .card ~ .card {
+    margin-top: 0 !important;
+    border-top: 0 !important;
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+}
+
+.abp-account-layout .col-md-8 > .card ~ .card > .card-body {
+    padding-top: 0.75rem !important;
+}
+
+/* Hide "Forgot password?" link on the Account Login page */
+.abp-account-layout a[href*="/Account/ForgotPassword" i] {
+    display: none !important;
+}

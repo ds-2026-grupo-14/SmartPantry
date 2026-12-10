@@ -1,0 +1,113 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main, stg, prod]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore ./SmartPantry.slnx
+      - run: dotnet build ./SmartPantry.slnx --configuration Release --no-restore
+      - name: Run full backend test suite
+        run: dotnet test ./SmartPantry.slnx --configuration Release --no-build
+      - name: Run unit tests with code coverage (Domain + Application)
+        shell: bash
+        run: |
+          rm -rf ./TestResults
+          dotnet test ./test/SmartPantry.Domain.Tests/SmartPantry.Domain.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
+          dotnet test ./test/SmartPantry.Application.Tests/SmartPantry.Application.Tests.csproj --configuration Release --no-build --settings CodeCoverage.runsettings --collect:"Code Coverage;Format=Cobertura" --results-directory ./TestResults
+      - name: Enforce backend unit coverage gate (>= 70% lines and branches)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("TestResults/**/*.cobertura.xml", recursive=True))
+          if not files:
+              print("::error::No Cobertura coverage report was generated.")
+              sys.exit(1)
+
+          line_hits = {}
+          branch_conditions = {}
+          branch_fallback = {}
+          cond_re = re.compile(r"\((\d+)/(\d+)\)")
+          pct_re = re.compile(r"(\d+(?:\.\d+)?)%")
+
+          for path in files:
+              root = ET.parse(path).getroot()
+              lr = float(root.attrib.get("line-rate", "0")) * 100.0
+              br = float(root.attrib.get("branch-rate", "0")) * 100.0
+              print(f"Report {path}: lines={lr:.2f}%, branches={br:.2f}%")
+              for cls in root.findall(".//class"):
+                  fname = cls.attrib.get("filename", cls.attrib.get("name", ""))
+                  for ln in cls.findall("./lines/line"):
+                      key = (fname, ln.attrib["number"])
+                      hits = int(ln.attrib.get("hits", "0"))
+                      line_hits[key] = max(line_hits.get(key, 0), hits)
+                      if ln.attrib.get("branch", "").lower() == "true":
+                          cond_nodes = ln.findall("./conditions/condition")
+                          if cond_nodes:
+                              cond_map = branch_conditions.setdefault(key, {})
+                              for cnode in cond_nodes:
+                                  cnum = cnode.attrib.get("number", "")
+                                  pm = pct_re.search(cnode.attrib.get("coverage", "0%"))
+                                  cpct = float(pm.group(1)) if pm else 0.0
+                                  cond_map[cnum] = max(cond_map.get(cnum, 0.0), cpct)
+                          m = cond_re.search(ln.attrib.get("condition-coverage", ""))
+                          if m:
+                              cov, total = int(m.group(1)), int(m.group(2))
+                              prev_cov, prev_tot = branch_fallback.get(key, (0, total))
+                              branch_fallback[key] = (max(prev_cov, cov), max(prev_tot, total))
+
+          total_lines = len(line_hits)
+          covered_lines = sum(1 for h in line_hits.values() if h > 0)
+          total_branches = 0
+          covered_branches = 0
+          for key in set(branch_fallback) | set(branch_conditions):
+              fb_cov, fb_tot = branch_fallback.get(key, (0, 0))
+              if key in branch_conditions and fb_tot > 0:
+                  # Unión de condiciones cubiertas entre múltiples ensamblados de prueba
+                  cond_pcts = list(branch_conditions[key].values())
+                  avg_pct = sum(cond_pcts) / len(cond_pcts) if cond_pcts else 0.0
+                  union_cov = min(fb_tot, max(fb_cov, int(round(fb_tot * avg_pct / 100.0))))
+                  total_branches += fb_tot
+                  covered_branches += union_cov
+              else:
+                  total_branches += fb_tot
+                  covered_branches += fb_cov
+
+          line_pct = (100.0 * covered_lines / total_lines) if total_lines else 0.0
+          branch_pct = (100.0 * covered_branches / total_branches) if total_branches else 0.0
+          print(f"Combined Domain+Application Coverage -> Lines: {covered_lines}/{total_lines} ({line_pct:.2f}%), Branches: {covered_branches}/{total_branches} ({branch_pct:.2f}%)")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("### Backend Code Coverage (`Domain + Application`)\n")
+                  fh.write(f"- **Lines:** {covered_lines}/{total_lines} (**{line_pct:.2f}%**)\n")
+                  fh.write(f"- **Branches:** {covered_branches}/{total_branches} (**{branch_pct:.2f}%**)\n")
+
+          if line_pct < 70.0 or branch_pct < 70.0:
+              print(f"::error::Coverage gate failed: lines={line_pct:.2f}%, branches={branch_pct:.2f}% (min 70%).")
+              sys.exit(1)
+          PY
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: angular
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --frozen-lockfile
+      - run: yarn lint
+      - run: yarn build
+      - run: yarn test --watch=false --coverage

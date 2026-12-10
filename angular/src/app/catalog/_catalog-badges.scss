@@ -1,0 +1,53 @@
+.nutriscore-badge {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+
+  &.nutriscore-a {
+    background-color: #038141;
+    color: #ffffff;
+  }
+
+  &.nutriscore-b {
+    background-color: #639a00;
+    color: #ffffff;
+  }
+
+  &.nutriscore-c {
+    background-color: #fecb02;
+    color: #212529;
+  }
+
+  &.nutriscore-d {
+    background-color: #ee8100;
+    color: #212529;
+  }
+
+  &.nutriscore-e {
+    background-color: #e63e11;
+    color: #ffffff;
+  }
+}
+
+.nova-badge {
+  font-weight: 600;
+
+  &.nova-1 {
+    background-color: #198754;
+    color: #ffffff;
+  }
+
+  &.nova-2 {
+    background-color: #0dcaf0;
+    color: #212529;
+  }
+
+  &.nova-3 {
+    background-color: #fd7e14;
+    color: #212529;
+  }
+
+  &.nova-4 {
+    background-color: #dc3545;
+    color: #ffffff;
+  }
+}
